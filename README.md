@@ -21,12 +21,17 @@ Primeira ferramenta pública com análises automáticas dos dados oficiais da CO
 
 2. Instale as dependências:
    ```bash
-   pnpm install
+   npm ci
    ```
 
 3. Rode o projeto:
    ```bash
-   pnpm dev
+   npm run dev
+   ```
+
+4. Rode os testes do parser CONAB:
+   ```bash
+   npm test
    ```
 
 ## Variáveis de Ambiente

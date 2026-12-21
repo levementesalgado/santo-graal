@@ -1,4 +1,5 @@
 // @ts-nocheck
+import * as React from "react"
 import * as TogglePrimitive from "@radix-ui/react-toggle"
 import { cva } from "class-variance-authority"
 
@@ -20,8 +21,8 @@ const toggleVariants = cva(
       },
     },
     defaultVariants: {
-      variant,
-      size,
+      variant: "default",
+      size: "default",
     },
   }
 )
