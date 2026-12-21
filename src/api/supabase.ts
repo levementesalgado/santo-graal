@@ -14,7 +14,16 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(supabaseUrl ?? '', supabaseAnonKey ?? '');
+export const supabase = supabaseUrl && supabaseAnonKey
+  ? createClient(supabaseUrl, supabaseAnonKey)
+  : null;
+
+const requireSupabase = () => {
+  if (!supabase) {
+    throw new Error('Supabase não configurado. Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.');
+  }
+  return supabase;
+};
 
 const mapRowToConabData = (row: Record<string, unknown>): ConabRecord => ({
   id: row.id as string,
@@ -29,7 +38,7 @@ const mapRowToConabData = (row: Record<string, unknown>): ConabRecord => ({
 });
 
 export const fetchAllConabData = async (): Promise<ConabRecord[]> => {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('conab_data')
     .select('*')
     .order('year', { ascending: true })
@@ -39,21 +48,21 @@ export const fetchAllConabData = async (): Promise<ConabRecord[]> => {
 };
 
 export const fetchDataByState = async (state: string): Promise<ConabRecord[]> => {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('conab_data').select('*').eq('state', state).order('year', { ascending: true });
   if (error) throw new Error(`Falha ao buscar dados do estado ${state}: ${error.message}`);
   return (data ?? []).map(mapRowToConabData);
 };
 
 export const fetchDataByYear = async (year: number): Promise<ConabRecord[]> => {
-  const { data, error } = await supabase
+  const { data, error } = await requireSupabase()
     .from('conab_data').select('*').eq('year', year).order('state', { ascending: true });
   if (error) throw new Error(`Falha ao buscar dados do ano ${year}: ${error.message}`);
   return (data ?? []).map(mapRowToConabData);
 };
 
 export const fetchFilteredData = async (filters: ConabFilters): Promise<ConabRecord[]> => {
-  let query = supabase.from('conab_data').select('*');
+  let query = requireSupabase().from('conab_data').select('*');
   if (filters.years?.length > 0) query = query.in('year', filters.years);
   if (filters.states?.length > 0) query = query.in('state', filters.states);
   if (filters.crops?.length > 0) query = query.in('crop', filters.crops);
@@ -63,13 +72,13 @@ export const fetchFilteredData = async (filters: ConabFilters): Promise<ConabRec
 };
 
 export const fetchAvailableYears = async (): Promise<number[]> => {
-  const { data, error } = await supabase.from('conab_data').select('year').order('year', { ascending: false });
+  const { data, error } = await requireSupabase().from('conab_data').select('year').order('year', { ascending: false });
   if (error) throw new Error(`Falha ao buscar anos: ${error.message}`);
   return Array.from(new Set((data ?? []).map(d => d.year as number)));
 };
 
 export const fetchAvailableStates = async (): Promise<string[]> => {
-  const { data, error } = await supabase.from('conab_data').select('state').order('state', { ascending: true });
+  const { data, error } = await requireSupabase().from('conab_data').select('state').order('state', { ascending: true });
   if (error) throw new Error(`Falha ao buscar estados: ${error.message}`);
   return Array.from(new Set((data ?? []).map(d => d.state as string)));
 };
@@ -80,7 +89,7 @@ export const upsertConabData = async (records: ConabRecord[]): Promise<number> =
     production: r.production, productivity: r.productivity, area: r.area,
     timestamp: new Date().toISOString(),
   }));
-  const { data, error } = await supabase.from('conab_data').upsert(rows, { onConflict: 'id' }).select('id');
+  const { data, error } = await requireSupabase().from('conab_data').upsert(rows, { onConflict: 'id' }).select('id');
   if (error) throw new Error(`Falha ao salvar dados: ${error.message}`);
   return data?.length ?? 0;
 };

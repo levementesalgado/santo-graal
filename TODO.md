@@ -18,6 +18,6 @@
 - [x] **Supabase failure silent** — toast.error em falhas de query
 - [x] **Charts: showPredictions** — prop desestruturada e funcional
 - [x] **Code-splitting** — React.lazy + Suspense em todas as rotas
+- [x] **Testes** — parser CONAB coberto por Vitest
 
 ## 🔵 Pendentes (baixa prioridade)
-- [ ] **Testes** — adicionar teste pro parser CONAB

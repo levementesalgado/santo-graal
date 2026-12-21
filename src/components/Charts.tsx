@@ -314,7 +314,6 @@ interface PredictionChartProps {
 }
 
 export function PredictionChart({ data, selectedState = 'MG', showPredictions = true }: PredictionChartProps) {
-  if (!showPredictions) return null;
   const stateData = useMemo(() => data.filter(d => d.state === selectedState), [data, selectedState]);
   const predictions = useMemo(() => runPredictiveModel(stateData, 4), [stateData]);
 
@@ -335,6 +334,8 @@ export function PredictionChart({ data, selectedState = 'MG', showPredictions = 
 
     return [...historical, ...predicted].sort((a, b) => a.year - b.year);
   }, [stateData, predictions]);
+
+  if (!showPredictions) return null;
 
   return (
     <Card className="w-full h-full bg-card/50 border-primary/20 shadow-primary/5">
