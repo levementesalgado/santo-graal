@@ -23,7 +23,6 @@ import {
 } from '@/components/Charts';
 import { MetricsTable } from '@/components/DataTable';
 import { ProductOptions } from '@/components/ProductOptions';
-import { IMAGES } from '@/assets/images';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -85,29 +84,29 @@ export default function Regional() {
   }
 
   return (
-    <div className="space-y-8 pb-12">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <div className="page-shell">
+      <header className="space-y-3">
         <div>
           <motion.h1
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="text-3xl font-bold tracking-tight text-foreground"
+            className="page-title"
           >
-            Análise Regional de Performance
+            Análise Regional
           </motion.h1>
-          <p className="text-muted-foreground mt-1">
-            Produtividade ponderada por UF no ano e cultura selecionados. Sem cultura, o índice também reflete a composição da pauta.
+          <p className="page-subtitle">
+            Escolha ano, produto e região. Clique numa UF para abrir a ficha.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="control-bar">
           <label className="text-xs font-semibold text-muted-foreground">Ano
-            <select value={effectiveYear} onChange={e => setSelectedYear(Number((e.target as HTMLSelectElement).value))} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+            <select value={effectiveYear} onChange={e => setSelectedYear(Number((e.target as HTMLSelectElement).value))} className="control-select ml-2">
               {availableYears.map(year => <option key={year} value={year}>{year}{year > refYear ? ' (parcial)' : ''}</option>)}
             </select>
           </label>
           <label className="text-xs font-semibold text-muted-foreground">Cultura
-            <select value={selectedCrop} onChange={e => setSelectedCrop((e.target as HTMLSelectElement).value)} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+            <select value={selectedCrop} onChange={e => setSelectedCrop((e.target as HTMLSelectElement).value)} className="control-select ml-2">
               <ProductOptions data={allData} includeAll />
             </select>
           </label>
@@ -115,9 +114,9 @@ export default function Regional() {
             <button
               key={region}
               onClick={() => setSelectedRegion(region)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-all border ${
+              className={`rounded-full px-3 py-2 text-xs font-semibold transition-colors border ${
                 selectedRegion === region
-                ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 scale-105'
+                ? 'bg-primary text-primary-foreground border-primary'
                 : 'bg-card text-muted-foreground border-border hover:border-primary/50'
               }`}
             >
@@ -127,7 +126,7 @@ export default function Regional() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="kpi-grid" aria-label="UFs com maior produtividade">
         <AnimatePresence mode="popLayout">
           {filteredMatrix.slice(0, 4).map((item, idx) => (
             <motion.div
@@ -138,7 +137,7 @@ export default function Regional() {
               transition={{ delay: idx * 0.1, ...springProps }}
             >
               <Card
-                className={`p-6 cursor-pointer border-2 transition-all hover:shadow-xl ${
+                className={`cursor-pointer border-2 p-4 transition-colors ${
                   selectedState === item.state ? 'border-primary ring-2 ring-primary/10 bg-primary/5' : 'border-border/50'
                 }`}
                 onClick={() => setSelectedState(item.state)}
@@ -170,57 +169,53 @@ export default function Regional() {
             </motion.div>
           ))}
         </AnimatePresence>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        <div className="xl:col-span-2 space-y-8">
+      <div className="chart-grid">
+        <div className="space-y-4 xl:col-span-8">
           <Tabs defaultValue="comparison" className="w-full">
             <div className="flex items-center justify-between mb-4">
               <TabsList className="max-w-full overflow-x-auto bg-muted/50 p-1">
                 <TabsTrigger value="comparison" className="gap-2">
-                  <BarChart3 className="w-4 h-4" /> Comparação Regional
+                  <BarChart3 className="w-4 h-4" /> Produção por UF
                 </TabsTrigger>
                 <TabsTrigger value="efficiency" className="gap-2">
-                  <Zap className="w-4 h-4" /> Matriz de Eficiência
+                  <Zap className="w-4 h-4" /> Área e produtividade
                 </TabsTrigger>
               </TabsList>
             </div>
 
             <TabsContent value="comparison" className="mt-0">
-              <Card className="p-6 overflow-hidden">
+              <div className="min-w-0 overflow-hidden">
                 <div className="flex items-center gap-2 mb-6">
                   <TrendingUp className="w-5 h-5 text-primary" />
-                  <h2 className="text-xl font-bold">Evolução e Produtividade</h2>
+                  <h2 className="text-xl font-bold">Produção por UF</h2>
                 </div>
-                <div className="h-[400px] w-full">
+                <div className="h-[360px] w-full">
                   <RegionalBarChart data={scopedData} selectedYear={effectiveYear} />
                 </div>
-              </Card>
+              </div>
             </TabsContent>
 
             <TabsContent value="efficiency" className="mt-0">
-              <Card className="p-6">
-                <div className="flex items-center gap-2 mb-6">
-                  <Zap className="w-5 h-5 text-primary" />
-                  <h2 className="text-xl font-bold">Correlação Produção x Eficiência</h2>
-                </div>
-                <div className="h-[400px] w-full">
+              <div className="min-w-0">
+                <div className="h-[360px] w-full">
                   <ProductivityScatter data={scopedData} />
                 </div>
-              </Card>
+              </div>
             </TabsContent>
           </Tabs>
 
-          <Card className="p-6">
-            <div className="flex items-center gap-2 mb-6">
+          <Card className="panel">
+            <div className="mb-3 flex items-center gap-2">
               <Info className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-bold">Tabela Detalhada de Performance</h2>
+              <h2 className="text-xl font-bold">Tabela por UF</h2>
             </div>
             <MetricsTable data={allData} year={effectiveYear} crop={cropFilter} />
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-4 xl:col-span-4">
           <AnimatePresence mode="wait">
             {activeStateData ? (
               <motion.div
@@ -230,10 +225,10 @@ export default function Regional() {
                 exit={{ opacity: 0, scale: 0.95 }}
                 className="space-y-6"
               >
-                <Card className="p-6 bg-primary/5 border-primary/20">
+                <Card className="panel border-primary/30 bg-primary/5">
                   <div className="flex items-center gap-2 mb-4">
                     <Award className="w-6 h-6 text-primary" />
-                    <h2 className="text-xl font-bold text-primary">Ficha Técnica: {activeStateData.state}</h2>
+                    <h2 className="text-xl font-bold text-primary">Ficha da UF: {activeStateData.state}</h2>
                   </div>
 
                   <div className="space-y-4">
@@ -276,28 +271,15 @@ export default function Regional() {
                   </div>
                 </Card>
 
-                <Card className="p-6 overflow-hidden">
-                  <h3 className="text-sm font-bold mb-4">Visualização Geográfica (Reference)</h3>
-                  <div className="relative aspect-square bg-muted rounded-lg overflow-hidden group">
-                    <img
-                      src={IMAGES.PRODUTIVIDADE_MEDIA_UF_5}
-                      alt="Mapa de Produtividade"
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent flex items-end p-4">
-                      <p className="text-[10px] text-muted-foreground italic">Mapa de Calor: Concentração de Safra</p>
-                    </div>
-                  </div>
-                </Card>
               </motion.div>
             ) : (
-              <Card className="p-12 flex flex-col items-center justify-center text-center space-y-4 border-dashed">
+              <Card className="panel flex flex-col items-center justify-center space-y-3 border-dashed py-10 text-center">
                 <div className="p-4 bg-muted rounded-full">
                   <Filter className="w-8 h-8 text-muted-foreground" />
                 </div>
                 <div>
                   <h3 className="font-bold">Selecione um Estado</h3>
-                  <p className="text-sm text-muted-foreground">Escolha uma UF no grid ao lado para ver diagnósticos específicos e recomendações técnicas.</p>
+                  <p className="text-sm text-muted-foreground">Clique numa UF acima.</p>
                 </div>
               </Card>
             )}
@@ -305,10 +287,10 @@ export default function Regional() {
         </div>
       </div>
 
-      <Card className="p-8">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
+      <Card className="panel">
+        <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div className="space-y-1">
-            <h2 className="text-2xl font-bold">Matriz de Intensidade Temporal</h2>
+            <h2 className="text-2xl font-bold">Eficiência por UF e ano</h2>
             <p className="text-muted-foreground text-sm">Produtividade ponderada histórica por UF, no recorte de cultura selecionado.</p>
           </div>
           <div className="flex gap-4 items-center">

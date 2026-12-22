@@ -16,10 +16,12 @@ interface FilterPanelProps {
   availableStates: string[];
   availableProducts?: ConabProduct[];
   availableCrops?: string[];
+  resultCount?: number;
+  value?: ConabFilters;
 }
 
-export function FilterPanel({ onFilterChange, availableYears, availableStates, availableProducts = [], availableCrops = [] }: FilterPanelProps) {
-  const [filters, setFilters] = useState<ConabFilters>({
+export function FilterPanel({ onFilterChange, availableYears, availableStates, availableProducts = [], availableCrops = [], resultCount, value }: FilterPanelProps) {
+  const [internalFilters, setInternalFilters] = useState<ConabFilters>(value ?? {
     years: [],
     states: [],
     crops: [],
@@ -28,7 +30,10 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
     minProductivity: 0,
     comparisonMode: false,
   });
+  const filters = value ?? internalFilters;
+  const setFilters = setInternalFilters;
   const [open, setOpen] = useState(false);
+  const [cropSearch, setCropSearch] = useState('');
   const categories = [...new Set(availableProducts.map(product => product.category))].sort();
   const activeCount = filters.years.length + filters.states.length + filters.crops.length + (filters.categories?.length ?? 0) + (filters.minProductivity > 0 ? 1 : 0);
 
@@ -48,7 +53,7 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
   };
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+    <div className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -59,43 +64,57 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
           </span>
           <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
         </button>
-        <div className="flex flex-wrap gap-1">
-          {filters.states.length > 0 && <Badge variant="secondary" className="border-none bg-primary/10 text-[10px] text-primary">{filters.states.length} UFs</Badge>}
-          {filters.years.length > 0 && <Badge variant="secondary" className="border-none bg-accent/10 text-[10px] text-accent-foreground">{filters.years.length} Anos</Badge>}
-          {(filters.categories?.length ?? 0) > 0 && <Badge variant="secondary" className="border-none bg-primary/10 text-[10px] text-primary">{filters.categories?.length} Categorias</Badge>}
-          {filters.crops.length > 0 && <Badge variant="secondary" className="border-none bg-accent/10 text-[10px] text-accent-foreground">{filters.crops.length} Produtos</Badge>}
-        </div>
+        {resultCount !== undefined && <span className="numeric text-xs text-muted-foreground">{resultCount.toLocaleString('pt-BR')} registros no recorte</span>}
         <Button variant="ghost" size="sm" onClick={resetFilters} className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground">
           Resetar
         </Button>
       </div>
 
+      {activeCount > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-t border-border px-4 py-2" aria-label="Filtros ativos">
+          {(filters.categories ?? []).map(value => <FilterChip key={`cat-${value}`} label={value} onRemove={() => handleUpdate({ categories: (filters.categories ?? []).filter(item => item !== value) })} />)}
+          {filters.crops.map(value => <FilterChip key={`crop-${value}`} label={value} onRemove={() => handleUpdate({ crops: filters.crops.filter(item => item !== value) })} />)}
+          {filters.years.map(value => <FilterChip key={`year-${value}`} label={String(value)} onRemove={() => handleUpdate({ years: filters.years.filter(item => item !== value) })} />)}
+          {filters.states.map(value => <FilterChip key={`state-${value}`} label={value} onRemove={() => handleUpdate({ states: filters.states.filter(item => item !== value) })} />)}
+          {filters.minProductivity > 0 && <FilterChip label={`Produtividade acima de ${filters.minProductivity.toLocaleString('pt-BR')} kg/ha`} onRemove={() => handleUpdate({ minProductivity: 0 })} />}
+        </div>
+      )}
+
       {open && (
-        <div className="grid gap-5 border-t border-border bg-muted/10 p-4 md:grid-cols-2 xl:grid-cols-5">
-          <section className="min-w-0">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Layers className="h-4 w-4 text-primary" />Categorias</h3>
+        <div className="grid gap-4 border-t border-border bg-muted/10 p-4 md:grid-cols-2 xl:grid-cols-12">
+          <section className="min-w-0 xl:col-span-4">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Sprout className="h-4 w-4 text-accent" />Produto</h3>
+            <input value={cropSearch} onInput={e => setCropSearch((e.target as HTMLInputElement).value)} placeholder="Buscar produto" className="mb-2 h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
+            <CheckboxSelector options={availableCrops.filter(crop => crop.toLocaleLowerCase('pt-BR').includes(cropSearch.toLocaleLowerCase('pt-BR')))} selected={filters.crops} onChange={(crops) => handleUpdate({ crops })} />
+            <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">Sem seleção, todos os produtos entram. Formas derivadas do algodão só entram nos totais quando selecionadas sem a pluma.</p>
+          </section>
+          <section className="min-w-0 xl:col-span-2">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Layers className="h-4 w-4 text-primary" />Categoria</h3>
             <CheckboxSelector options={categories} selected={filters.categories ?? []} onChange={(categories) => handleUpdate({ categories })} />
           </section>
-          <section className="min-w-0">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Sprout className="h-4 w-4 text-accent" />Produtos e culturas</h3>
-            <CheckboxSelector options={availableCrops} selected={filters.crops} onChange={(crops) => handleUpdate({ crops })} />
-            <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">Formas derivadas do algodão só entram nos totais quando selecionadas sem a pluma.</p>
-          </section>
-          <section className="min-w-0">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Calendar className="h-4 w-4 text-accent" />Série Temporal</h3>
+          <section className="min-w-0 xl:col-span-2">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Calendar className="h-4 w-4 text-accent" />Ano</h3>
             <YearSelector years={availableYears} selected={filters.years} onChange={(y) => handleUpdate({ years: y })} />
           </section>
-          <section className="min-w-0">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><MapPin className="h-4 w-4 text-primary" />Abrangência Regional</h3>
+          <section className="min-w-0 xl:col-span-2">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><MapPin className="h-4 w-4 text-primary" />UF</h3>
             <StateSelector states={availableStates} selected={filters.states} onChange={(s) => handleUpdate({ states: s })} />
           </section>
-          <section className="min-w-0">
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><TrendingUp className="h-4 w-4 text-secondary" />Métricas de Eficiência</h3>
+          <section className="min-w-0 xl:col-span-2">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><TrendingUp className="h-4 w-4 text-secondary" />Produtividade mínima</h3>
             <RangeFilter value={filters.minProductivity} onChange={(v) => handleUpdate({ minProductivity: v })} />
           </section>
         </div>
       )}
     </div>
+  );
+}
+
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button type="button" onClick={onRemove} className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-[11px] font-medium text-foreground hover:bg-primary/20" aria-label={`Remover filtro ${label}`}>
+      {label}<X className="h-3 w-3" />
+    </button>
   );
 }
 

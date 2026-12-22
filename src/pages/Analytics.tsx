@@ -52,98 +52,79 @@ const Analytics = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background p-6 lg:p-10 space-y-10">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-border pb-8">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-primary font-mono text-sm tracking-widest uppercase">
-            <Cpu className="w-4 h-4" /><span>Motor de Análise v2.6.0</span>
-          </div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
-            Análise Avançada & <span className="text-primary">Santo Graal</span>
-          </h1>
-          <p className="text-muted-foreground max-w-2xl">Séries históricas da CONAB separadas por UF e cultura, com produtividade ponderada pela área.</p>
-        </div>
-        <div className="flex max-w-full flex-wrap items-center gap-3 bg-card p-2 rounded-2xl border border-border shadow-sm">
-          <span className="text-sm font-medium px-3 text-muted-foreground">Estado em Foco:</span>
-          <select value={selectedState} onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)}
-            className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
-            {availableStates.map(state => <option key={state} value={state}>{state}</option>)}
-          </select>
-          <span className="text-sm font-medium px-3 text-muted-foreground">Cultura:</span>
-          <select value={effectiveCrop} onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)}
-            className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
-            <ProductOptions data={stateData} />
-          </select>
+    <div className="page-shell">
+      <header className="page-header">
+        <div>
+          <p className="section-label">UF e cultura</p>
+          <h1 className="page-title">Análise Avançada</h1>
+          <p className="page-subtitle">Compare UFs, veja a série da UF escolhida e só depois a projeção.</p>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="control-bar" aria-label="Recorte da análise">
+        <label className="control-field"><span className="control-label">UF</span>
+          <select value={selectedState} onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)} className="control-select">
+            {availableStates.map(state => <option key={state} value={state}>{state}</option>)}
+          </select>
+        </label>
+        <label className="control-field min-w-[220px] flex-1"><span className="control-label">Produto</span>
+          <select value={effectiveCrop} onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)} className="control-select">
+            <ProductOptions data={stateData} />
+          </select>
+        </label>
+        <span className="numeric pb-2 text-xs text-muted-foreground">{seriesData.length} anos da série, referência {refYear}</span>
+      </div>
+
+      <section className="kpi-grid" aria-label="Indicadores">
         <MetricsCard metric={`Produção nacional de ${effectiveCrop}`} value={totalNationalProduction} unit="mil toneladas" subtitle={`${latestData.length} UF(s) em ${refYear}, ano de referência`} />
         <MetricsCard metric="Produtividade Ponderada" value={avgNationalProductivity} unit="kg/ha" subtitle={`Média nacional de ${effectiveCrop} em ${refYear}, ponderada pela área`} />
         <MetricsCard metric="Volatilidade da Série" value={seasonalAnalysis.volatility} unit="%" subtitle={`${selectedState} e ${effectiveCrop}: RMS das variações anuais`} />
         <MetricsCard metric="Erro no Backtest (WAPE)" value={backtestWape * 100} unit="%" subtitle="Erro fora da amostra, origem móvel" />
+      </section>
+
+      <div className="chart-grid">
+        <section className="min-w-0 xl:col-span-7">
+          <div className="h-[380px]"><ProductivityScatter data={allData.filter(d => d.crop === effectiveCrop)} /></div>
+        </section>
+        <section className="min-w-0 xl:col-span-5">
+          <div className="h-[380px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} metric="productivity" /></div>
+        </section>
+        <section className="min-w-0 xl:col-span-7" aria-label="Mapa de Calor de Eficiência">
+          <EfficiencyHeatmap data={allData.filter(d => d.crop === effectiveCrop)} />
+          <p className="panel-note px-1 pt-2">Eficiência de {effectiveCrop}. Anos recentes primeiro, valor em cada célula.</p>
+        </section>
+        <section className="panel xl:col-span-5">
+          <h2 className="panel-title"><History className="h-5 w-5 text-accent" />Anomalias e risco</h2>
+          <div className="mt-3 space-y-3">
+            {anomalies.length > 0
+              ? anomalies.slice(-3).map(a => <AnomalyAlert key={a.id} data={a} />)
+              : <p className="text-sm text-muted-foreground">Nenhum ponto fora do IQR dos resíduos em {selectedState}.</p>}
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-lg bg-muted/40 p-3"><p className="control-label">Observações</p><p className="numeric text-lg font-bold">{seasonalAnalysis.observations}</p></div>
+              <div className="rounded-lg bg-muted/40 p-3"><p className="control-label">Variações</p><p className="numeric text-lg font-bold">{seasonalAnalysis.changes}</p></div>
+            </div>
+            <p className="text-xs text-muted-foreground">Sem clima, preço ou custo no snapshot.</p>
+          </div>
+        </section>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="lg:col-span-8 space-y-8">
-          <section className="bg-card rounded-3xl border border-border overflow-hidden shadow-sm">
-            <div className="p-6 border-b border-border flex items-center justify-between">
-              <div className="flex items-center gap-3"><Target className="w-5 h-5 text-primary" /><h2 className="text-xl font-bold">Matriz de Correlação Produtiva</h2></div>
-              <div className="flex gap-2">
-                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">{effectiveCrop}</span>
-                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">SQLITE_SNAPSHOT</span>
-              </div>
-            </div>
-            <div className="p-8 aspect-video min-h-[400px]"><ProductivityScatter data={allData.filter(d => d.crop === effectiveCrop)} /></div>
-            <div className="p-6 bg-muted/30 border-t border-border">
-              <p className="text-xs text-muted-foreground flex items-start gap-2"><Info className="w-4 h-4 shrink-0 mt-0.5" />Uma bolha por UF no ano de referência, somente na cultura selecionada.</p>
-            </div>
-          </section>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <section className="bg-card rounded-3xl border border-border p-6 shadow-sm">
-              <div className="flex items-center gap-3 mb-6"><History className="w-5 h-5 text-accent" /><h3 className="text-lg font-bold">Detecção de Anomalias</h3></div>
-              {anomalies.length > 0
-                ? <div className="space-y-4">{anomalies.slice(-5).map(a => <AnomalyAlert key={a.id} data={a} />)}</div>
-                : <div className="py-10 text-center space-y-2"><p className="text-muted-foreground italic">Nenhum desvio crítico detectado para {selectedState}.</p><p className="text-xs text-primary font-mono">Sem ponto fora do IQR dos resíduos</p></div>}
-            </section>
-            <section className="bg-card rounded-3xl border border-border p-6 shadow-sm">
-              <div className="flex items-center gap-3 mb-6"><TrendingUp className="w-5 h-5 text-primary" /><h3 className="text-lg font-bold">Evolução de Produtividade</h3></div>
-              <div className="h-[250px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} metric="productivity" /></div>
-            </section>
-          </div>
-        </motion.div>
-
-        <motion.aside initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="lg:col-span-4 space-y-8">
-          <InsightCard title="Fundamentos Matemáticos" description="Ensemble de modelos simples (naive, média, drift e Holt amortecidos) ponderado pelo erro em backtest de origem móvel." technicalNote="Intervalo nominal de 80% calibrado pelos resíduos do backtest; cobertura medida é reportada, não inventada." icon={Cpu} />
-          <RecommendationPanel title={`Leitura regional: ${selectedState} e ${effectiveCrop}`} recommendations={regionalRecommendations} />
-          <div className="bg-accent/10 border border-accent/20 rounded-3xl p-6">
-            <h4 className="font-bold text-accent-foreground mb-4 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />Aviso de Risco</h4>
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Observações anuais:</span><span className="numeric font-bold">{seasonalAnalysis.observations}</span></div>
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Variações consecutivas:</span><span className="numeric font-bold">{seasonalAnalysis.changes}</span></div>
-              <p className="text-xs text-accent-foreground/80 leading-relaxed">A volatilidade exibida vem só das variações anuais desta série. O snapshot não traz clima, preço ou custo, então a página não estima incerteza climática.</p>
-            </div>
-          </div>
-          <section aria-label="Mapa de Calor de Eficiência">
-            <EfficiencyHeatmap data={allData.filter(d => d.crop === effectiveCrop)} />
-            <p className="px-2 pt-2 text-xs text-muted-foreground">Mapa de Calor de Eficiência de {effectiveCrop}, com anos recentes primeiro e valor em cada célula.</p>
-          </section>
-        </motion.aside>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <InsightCard title="Método" description="Ensemble de modelos simples ponderado pelo erro em backtest de origem móvel." technicalNote="Intervalo nominal de 80% calibrado pelos resíduos do backtest. Cobertura medida é reportada." icon={Cpu} />
+        <RecommendationPanel title={`Leitura de ${selectedState} e ${effectiveCrop}`} recommendations={regionalRecommendations} />
       </div>
 
-      <section className="bg-card rounded-3xl border border-border p-8 shadow-sm space-y-8">
+      <section className="panel space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold flex items-center gap-3"><ArrowRightLeft className="w-6 h-6 text-primary" />Projeções ({predictions[0]?.targetYear ?? "sem série"} a {predictions[predictions.length - 1]?.targetYear ?? "sem série"})</h2>
+            <h2 className="panel-title text-xl"><ArrowRightLeft className="w-6 h-6 text-primary" />Projeções ({predictions[0]?.targetYear ?? "sem série"} a {predictions[predictions.length - 1]?.targetYear ?? "sem série"})</h2>
             <p className="text-muted-foreground">Ensemble validado por backtest temporal na série anual da UF e cultura selecionadas.</p>
           </div>
           <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">{formatPercentPtBr(seasonalAnalysis.cagr, 2, { signed: true })} a.a.</p></div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          <div className="lg:col-span-2 h-[400px]"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
-          <div className="space-y-6">
-            <div className="p-6 rounded-2xl bg-muted/50 border border-border">
+        <div className="chart-grid">
+          <div className="h-[380px] xl:col-span-8"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
+          <div className="space-y-4 xl:col-span-4">
+            <div className="rounded-xl bg-muted/40 border border-border p-4">
               <h4 className="font-bold mb-4 flex items-center gap-2"><BarChart3 className="w-4 h-4" />Variações do Modelo</h4>
               <div className="space-y-4">
                 {predictions.map((p: Prediction, i: number) => (
@@ -162,7 +143,7 @@ const Analytics = () => {
         </div>
       </section>
 
-      <footer className="pt-10 text-center space-y-4">
+      <footer className="pt-2 text-center space-y-2">
         <div className="flex justify-center gap-4">
           <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse delay-75" />
