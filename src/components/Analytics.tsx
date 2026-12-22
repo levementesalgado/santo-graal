@@ -27,8 +27,8 @@ export function MetricsCard({ metric, value, trend, recommendation, unit = '', s
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -4 }} transition={{ duration: 0.3 }}>
       <Card className="overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm shadow-sm hover:shadow-md transition-all">
-        <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{metric}</CardTitle>
+        <CardHeader className="pb-2 flex flex-col items-start gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="min-w-0 break-words text-sm font-medium text-muted-foreground uppercase tracking-wider">{metric}</CardTitle>
           <TrendIndicator trend={trend} />
         </CardHeader>
         <CardContent>
@@ -64,7 +64,7 @@ export function TrendIndicator({ trend }: TrendIndicatorProps) {
   const config = configs[trend];
   const Icon = config.icon;
   return (
-    <Badge variant="outline" className={cn("px-2 py-0.5 flex items-center gap-1 border-none font-semibold", config.color)}>
+    <Badge variant="outline" className={cn("flex shrink-0 items-center gap-1 whitespace-nowrap border-none px-2 py-0.5 font-semibold", config.color)}>
       <Icon className="w-3.5 h-3.5" />
       <span className="text-[10px] uppercaseer">{config.label}</span>
     </Badge>
