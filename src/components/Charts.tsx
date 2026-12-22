@@ -38,6 +38,14 @@ const REGION_COLORS: Record<string, string> = {
   SUL: 'var(--chart-3)',
 }
 
+const MODEL_LINE_STYLES: Record<string, { color: string; shortLabel: string }> = {
+  naive: { color: 'var(--chart-4)', shortLabel: 'Naive' },
+  mean3: { color: 'var(--chart-2)', shortLabel: 'Média 3a' },
+  drift: { color: 'var(--chart-3)', shortLabel: 'Drift' },
+  holt: { color: 'var(--chart-1)', shortLabel: 'Holt' },
+  'log-linear': { color: 'var(--chart-5)', shortLabel: 'Log-linear' },
+}
+
 const UP_COLOR = 'var(--primary)'
 const DOWN_COLOR = 'var(--destructive)'
 const NEUTRAL_COLOR = 'var(--muted-foreground)'
@@ -143,6 +151,8 @@ interface LegendItem {
   detail?: string
   variation?: number
   dashed?: boolean
+  line?: boolean
+  opacity?: number
 }
 
 function Legend({ items }: { items: LegendItem[] }) {
@@ -153,10 +163,13 @@ function Legend({ items }: { items: LegendItem[] }) {
         <li key={item.label} className="flex items-center gap-1.5">
           <span
             aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+            className={item.line
+              ? 'inline-block h-0.5 w-4 shrink-0 rounded-full'
+              : 'inline-block h-2.5 w-2.5 shrink-0 rounded-full'}
             style={{
               backgroundColor: item.dashed ? 'transparent' : item.color,
               border: item.dashed ? `2px dashed ${item.color}` : undefined,
+              opacity: item.opacity,
             }}
           />
           <span className="font-semibold text-foreground">{item.label}</span>
@@ -1093,6 +1106,7 @@ export function PredictionChart({
   const maxValue = Math.max(
     ...annual.map((d) => d.production),
     ...predictions.map((p) => p.upperBound),
+    ...predictions.flatMap((p) => p.modelPredictions?.map((m) => m.value) ?? []),
   )
   const { ticks, top, step } = niceTicks(maxValue)
   const formatTick = tickFormatter(step)
@@ -1122,12 +1136,43 @@ export function PredictionChart({
         ]
       : []
 
+  const modelSeries = (predictions[0]?.modelPredictions ?? []).map((model) => ({
+    ...model,
+    style: MODEL_LINE_STYLES[model.model] ?? {
+      color: 'var(--muted-foreground)',
+      shortLabel: model.label,
+    },
+    points: predictions.flatMap((prediction) => {
+      const value = prediction.modelPredictions?.find((m) => m.model === model.model)?.value
+      return value === undefined
+        ? []
+        : [{ year: prediction.targetYear, value, x: x(prediction.targetYear), y: y(value) }]
+    }),
+  }))
+  const showModelLegend = width >= 620
   const legend: LegendItem[] = [
     { color: 'var(--primary)', label: 'Real', detail: `até ${lastReal.year}` },
     ...(predictions.length > 0
       ? [
           { color: 'var(--accent)', label: 'Predição', dashed: true },
           { color: 'var(--accent)', label: 'Faixa do ensemble' },
+          ...(showModelLegend
+            ? modelSeries.map((model) => ({
+                color: model.style.color,
+                label: model.style.shortLabel,
+                detail: formatPercentPtBr(model.weight * 100, 0),
+                line: true,
+                opacity: 0.55,
+              }))
+            : modelSeries.length > 0
+              ? [{
+                  color: 'var(--muted-foreground)',
+                  label: 'Linhas dos modelos',
+                  detail: 'pesos no método',
+                  line: true,
+                  opacity: 0.55,
+                }]
+              : []),
         ]
       : []),
   ]
@@ -1138,7 +1183,12 @@ export function PredictionChart({
     (predictions.length > 0
       ? `, com projeção até ${lastYear}: ${predictions
           .map((p) => `${p.targetYear} ${formatNumberPtBr(p.predictedValue)}`)
-          .join(', ')} mil toneladas.`
+          .join(', ')} mil toneladas. Linhas individuais dos modelos em menor destaque: ${modelSeries
+          .map((model) => {
+            const lastPoint = model.points[model.points.length - 1]
+            return `${model.label}, peso ${formatPercentPtBr(model.weight * 100, 0)}, ${lastPoint ? `${formatNumberPtBr(lastPoint.value)} mil toneladas em ${lastPoint.year}` : 'sem valor final'}`
+          })
+          .join('; ')}.`
       : ', sem projeção por série insuficiente.')
 
   return (
@@ -1146,7 +1196,7 @@ export function PredictionChart({
       title={title}
       subtitle={
         stateInData
-          ? 'Produção anual (mil toneladas) e projeção do ensemble.'
+          ? 'Produção anual (mil toneladas), projeção do ensemble e linhas dos modelos.'
           : `${selectedState} sem registros neste recorte; série agregada do recorte inteiro.`
       }
       legend={legend}
@@ -1179,6 +1229,35 @@ export function PredictionChart({
               <title>Faixa entre os limites inferior e superior do ensemble</title>
             </polygon>
           )}
+          {modelSeries.map((model) => (
+            <g key={model.model} opacity={Math.min(0.62, 0.36 + model.weight * 0.4)}>
+              <path
+                d={linePath(model.points)}
+                fill="none"
+                stroke={model.style.color}
+                stroke-width="1.25"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              >
+                <title>
+                  {`${model.label}, peso ${formatPercentPtBr(model.weight * 100, 0)} no ensemble`}
+                </title>
+              </path>
+              {model.points.map((point) => (
+                <circle
+                  key={point.year}
+                  cx={point.x}
+                  cy={point.y}
+                  r="1.8"
+                  fill={model.style.color}
+                >
+                  <title>
+                    {`${model.label} em ${point.year}: ${formatNumberPtBr(point.value)} mil t, peso ${formatPercentPtBr(model.weight * 100, 0)}`}
+                  </title>
+                </circle>
+              ))}
+            </g>
+          ))}
           <path
             d={linePath(realPoints)}
             fill="none"

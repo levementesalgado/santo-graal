@@ -67,6 +67,8 @@ export interface ConabFilters {
 export interface Prediction {
   targetYear: number
   predictedValue: number
+  /** Previsões individuais dos modelos do ensemble neste horizonte. */
+  modelPredictions?: { model: string; label: string; weight: number; value: number }[]
   lowerBound: number
   upperBound: number
   /** Variação percentual frente ao ano anterior (observado ou previsto). */

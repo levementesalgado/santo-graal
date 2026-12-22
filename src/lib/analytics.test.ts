@@ -96,5 +96,9 @@ describe('agregações CONAB', () => {
     expect(predictions[0].baselineWape).toBeGreaterThan(0)
     expect(predictions[0].intervalCoverage).toBeNull()
     expect(predictions[0].confidenceScore).toBe(0)
+    expect(predictions[0].modelPredictions).toHaveLength(5)
+    expect(
+      predictions[0].modelPredictions!.reduce((s, m) => s + m.weight * m.value, 0),
+    ).toBeCloseTo(predictions[0].predictedValue, 6)
   })
 })
