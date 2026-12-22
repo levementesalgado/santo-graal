@@ -150,24 +150,24 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
         </Table>
       </div>
 
-      <div className="flex items-center justify-between px-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-2">
         <p className="text-sm text-muted-foreground">
           {filteredData.length === 0
             ? 'Nenhum registro encontrado'
             : `Mostrando ${(currentPage - 1) * rowsPerPage + 1} a ${(currentPage - 1) * rowsPerPage + paginatedData.length} de ${filteredData.length.toLocaleString('pt-BR')} registros`}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="rounded-lg">Anterior</Button>
           <label className="flex items-center gap-1 px-2 text-sm text-muted-foreground">
             Página
-            <select aria-label="Página da tabela" value={Math.min(currentPage, totalPages || 1)} onChange={(e) => setCurrentPage(Number((e.target as HTMLSelectElement).value))} className="h-8 rounded-md border border-border bg-background px-2 text-foreground">
+            <select aria-label="Página da tabela" value={Math.min(currentPage, totalPages || 1)} onChange={(e) => setCurrentPage(Number((e.target as HTMLSelectElement).value))} className="control-select h-10 w-auto min-w-[4.5rem] pl-3 pr-8 text-sm sm:h-9">
               {Array.from({ length: totalPages || 1 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
             </select>
             de {totalPages || 1}
           </label>
           <label className="flex items-center gap-1 text-sm text-muted-foreground">
             Linhas
-            <select aria-label="Linhas por página" value={rowsPerPage} onChange={(e) => { setRowsPerPage(Number((e.target as HTMLSelectElement).value)); setCurrentPage(1); }} className="h-8 rounded-md border border-border bg-background px-2 text-foreground">
+            <select aria-label="Linhas por página" value={rowsPerPage} onChange={(e) => { setRowsPerPage(Number((e.target as HTMLSelectElement).value)); setCurrentPage(1); }} className="control-select h-10 w-auto min-w-[4.5rem] pl-3 pr-8 text-sm sm:h-9">
               {[10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>
