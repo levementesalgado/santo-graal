@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install data dependencies
+        run: python3 -m pip install -r requirements-data.txt
+
       - name: Test pipeline
         run: npm run test:pipeline
 

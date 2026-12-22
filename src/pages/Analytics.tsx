@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { TrendingUp, Target, BarChart3, Info, Cpu, ArrowRightLeft, AlertTriangle, History, Loader2 } from 'lucide-react';
+import { useMemo, useState } from 'preact/hooks';
+import { motion } from '@/lib/motion';
+import { TrendingUp, Target, BarChart3, Info, Cpu, ArrowRightLeft, AlertTriangle, History, Loader2 } from 'lucide-preact';
 import { TimeSeriesChart, ProductivityScatter, PredictionChart } from '@/components/Charts';
 import { MetricsCard, AnomalyAlert, RecommendationPanel, InsightCard } from '@/components/Analytics';
+import { ProductOptions } from '@/components/ProductOptions';
 import { analyzeSeasonalTrends, detectAnomalies, generateRegionalRecommendations, referenceYear, runPredictiveModel, seriesFor, weightedProductivity } from '@/lib/analytics';
 import { IMAGES } from '@/assets/images';
+import { formatNumberPtBr, formatPercentPtBr } from '@/lib/format';
 import { useAllConabData, useStateConabData, useAvailableStates } from '@/hooks/useConabData';
 import type { ConabRecord, Prediction, SeasonalTrend } from '@/types';
 
@@ -42,10 +44,7 @@ const Analytics = () => {
     [latestData],
   );
   const avgNationalProductivity = useMemo(() => weightedProductivity(latestData), [latestData]);
-  const avgFitIndex = useMemo(() => predictions.length === 0
-    ? 0
-    : predictions.reduce((sum, p) => sum + p.confidenceScore, 0) / predictions.length * 100,
-  [predictions]);
+  const backtestWape = predictions[0]?.backtestWape ?? 0;
 
   if (isLoading) return (
     <div className="flex items-center justify-center gap-3 py-24 text-muted-foreground">
@@ -67,14 +66,14 @@ const Analytics = () => {
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-3 bg-card p-2 rounded-2xl border border-border shadow-sm">
           <span className="text-sm font-medium px-3 text-muted-foreground">Estado em Foco:</span>
-          <select value={selectedState} onChange={(e) => setSelectedState(e.target.value)}
+          <select value={selectedState} onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)}
             className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
             {availableStates.map(state => <option key={state} value={state}>{state}</option>)}
           </select>
           <span className="text-sm font-medium px-3 text-muted-foreground">Cultura:</span>
-          <select value={effectiveCrop} onChange={(e) => setSelectedCrop(e.target.value)}
+          <select value={effectiveCrop} onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)}
             className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
-            {availableCrops.map(crop => <option key={crop} value={crop}>{crop}</option>)}
+            <ProductOptions data={stateData} />
           </select>
         </div>
       </header>
@@ -83,7 +82,7 @@ const Analytics = () => {
         <MetricsCard metric={`Produção nacional de ${effectiveCrop}`} value={totalNationalProduction} unit="mil toneladas" subtitle={`${latestData.length} UF(s) em ${refYear}, ano de referência`} />
         <MetricsCard metric="Produtividade Ponderada" value={avgNationalProductivity} unit="kg/ha" subtitle={`Média nacional de ${effectiveCrop} em ${refYear}, ponderada pela área`} />
         <MetricsCard metric="Volatilidade da Série" value={seasonalAnalysis.volatility} unit="%" subtitle={`${selectedState} e ${effectiveCrop}: RMS das variações anuais`} />
-        <MetricsCard metric="Índice de Ajuste" value={avgFitIndex} unit="/100" subtitle="R² e concordância do ensemble, não é acurácia" />
+        <MetricsCard metric="Erro no Backtest (WAPE)" value={backtestWape * 100} unit="%" subtitle="Erro fora da amostra, origem móvel" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -117,7 +116,7 @@ const Analytics = () => {
         </motion.div>
 
         <motion.aside initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="lg:col-span-4 space-y-8">
-          <InsightCard title="Fundamentos Matemáticos" description="Ensemble de regressão linear, polinomial, média móvel exponencial e ARIMA simplificado sobre a série anual da cultura." technicalNote="Índice de ajuste não é probabilidade nem acurácia." icon={Cpu} />
+          <InsightCard title="Fundamentos Matemáticos" description="Ensemble de modelos simples (naive, média, drift e Holt amortecidos) ponderado pelo erro em backtest de origem móvel." technicalNote="Intervalo nominal de 80% calibrado pelos resíduos do backtest; cobertura medida é reportada, não inventada." icon={Cpu} />
           <RecommendationPanel title={`Leitura regional: ${selectedState} e ${effectiveCrop}`} recommendations={regionalRecommendations} />
           <div className="bg-accent/10 border border-accent/20 rounded-3xl p-6">
             <h4 className="font-bold text-accent-foreground mb-4 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />Aviso de Risco</h4>
@@ -138,9 +137,9 @@ const Analytics = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold flex items-center gap-3"><ArrowRightLeft className="w-6 h-6 text-primary" />Projeções ({predictions[0]?.targetYear ?? "sem série"} a {predictions[predictions.length - 1]?.targetYear ?? "sem série"})</h2>
-            <p className="text-muted-foreground">Ensemble treinado na série anual da UF e cultura selecionadas.</p>
+            <p className="text-muted-foreground">Ensemble validado por backtest temporal na série anual da UF e cultura selecionadas.</p>
           </div>
-          <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">{seasonalAnalysis.cagr >= 0 ? "+" : ""}{seasonalAnalysis.cagr.toFixed(2)}% a.a.</p></div>
+          <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">{formatPercentPtBr(seasonalAnalysis.cagr, 2, { signed: true })} a.a.</p></div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
           <div className="lg:col-span-2 h-[400px]"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
@@ -151,7 +150,7 @@ const Analytics = () => {
                 {predictions.map((p: Prediction, i: number) => (
                   <div key={i} className="flex items-center justify-between p-3 bg-card rounded-xl border border-border">
                     <span className="font-bold text-sm">{p.targetYear}</span>
-                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Índice de ajuste: {(p.confidenceScore * 100).toFixed(0)}/100</div></div>
+                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Faixa: {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div></div>
                   </div>
                 ))}
               </div>

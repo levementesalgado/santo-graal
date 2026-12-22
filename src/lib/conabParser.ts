@@ -21,18 +21,24 @@ export const CROPS: CropConfig[] = [
     format: 'cafe',
     productIds: { '7498': 'Café Arábica', '7090': 'Café Conillon' },
   },
-  { id: 'soja', name: 'Soja', url: GRAOS_URL, format: 'graos', productIds: { '4744': 'Soja' } },
-  { id: 'milho', name: 'Milho', url: GRAOS_URL, format: 'graos', productIds: { '4742': 'Milho' } },
-  { id: 'trigo', name: 'Trigo', url: GRAOS_URL, format: 'graos', productIds: { '4747': 'Trigo' } },
-  { id: 'arroz', name: 'Arroz', url: GRAOS_URL, format: 'graos', productIds: { '4684': 'Arroz' } },
-  { id: 'feijao', name: 'Feijão', url: GRAOS_URL, format: 'graos', productIds: { '8380': 'Feijão' } },
-  {
-    id: 'algodao',
-    name: 'Algodão em pluma',
-    url: GRAOS_URL,
-    format: 'graos',
-    productIds: { '4586': 'Algodão em pluma' },
-  },
+  { id: '4585', name: 'Algodão em caroço', url: GRAOS_URL, format: 'graos', productIds: { '4585': 'Algodão em caroço' } },
+  { id: '4586', name: 'Algodão em pluma', url: GRAOS_URL, format: 'graos', productIds: { '4586': 'Algodão em pluma' } },
+  { id: '4724', name: 'Caroço de algodão', url: GRAOS_URL, format: 'graos', productIds: { '4724': 'Caroço de algodão' } },
+  { id: '4674', name: 'Amendoim', url: GRAOS_URL, format: 'graos', productIds: { '4674': 'Amendoim' } },
+  { id: '4684', name: 'Arroz', url: GRAOS_URL, format: 'graos', productIds: { '4684': 'Arroz' } },
+  { id: '4699', name: 'Aveia', url: GRAOS_URL, format: 'graos', productIds: { '4699': 'Aveia' } },
+  { id: '4723', name: 'Canola', url: GRAOS_URL, format: 'graos', productIds: { '4723': 'Canola' } },
+  { id: '4725', name: 'Centeio', url: GRAOS_URL, format: 'graos', productIds: { '4725': 'Centeio' } },
+  { id: '4738', name: 'Girassol', url: GRAOS_URL, format: 'graos', productIds: { '4738': 'Girassol' } },
+  { id: '4739', name: 'Mamona em baga', url: GRAOS_URL, format: 'graos', productIds: { '4739': 'Mamona em baga' } },
+  { id: '4742', name: 'Milho', url: GRAOS_URL, format: 'graos', productIds: { '4742': 'Milho' } },
+  { id: '4744', name: 'Soja', url: GRAOS_URL, format: 'graos', productIds: { '4744': 'Soja' } },
+  { id: '4745', name: 'Sorgo granífero', url: GRAOS_URL, format: 'graos', productIds: { '4745': 'Sorgo granífero' } },
+  { id: '4747', name: 'Trigo', url: GRAOS_URL, format: 'graos', productIds: { '4747': 'Trigo' } },
+  { id: '4753', name: 'Triticale', url: GRAOS_URL, format: 'graos', productIds: { '4753': 'Triticale' } },
+  { id: '6184', name: 'Cevada', url: GRAOS_URL, format: 'graos', productIds: { '6184': 'Cevada' } },
+  { id: '7084', name: 'Gergelim', url: GRAOS_URL, format: 'graos', productIds: { '7084': 'Gergelim' } },
+  { id: '8380', name: 'Feijão', url: GRAOS_URL, format: 'graos', productIds: { '8380': 'Feijão' } },
 ]
 
 const REGION_MAP: Record<string, string> = {
@@ -135,6 +141,10 @@ export function parseCafeFormat(
       area: round2(areaHa / 1000),
       timestamp,
       sourceId: 'cafe',
+      productId,
+      category: 'Café',
+      aggregationGroup: productId === '7498' ? 'cafe-arabica' : 'cafe-conillon-robusta',
+      includeInTotals: true,
     })
   }
   return aggregate(records)
@@ -162,7 +172,7 @@ export function parseGraosFormat(
     if (areaMilHa <= 0 && productionMilT <= 0) continue
 
     records.push({
-      id: `conab-${crop.id}-${uf}-${year}`,
+      id: `conab-graos-${productId}-${uf}-${year}`,
       year,
       season,
       state: uf,
@@ -173,6 +183,10 @@ export function parseGraosFormat(
       area: round2(areaMilHa),
       timestamp,
       sourceId: 'graos',
+      productId,
+      category: 'Grãos e fibras',
+      aggregationGroup: ['4585', '4586', '4724'].includes(productId) ? 'algodao' : productId,
+      includeInTotals: !['4585', '4724'].includes(productId),
     })
   }
   return aggregate(records)

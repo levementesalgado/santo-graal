@@ -1,9 +1,28 @@
 import type { ConabRecord, Prediction, EfficiencyEntry, SeasonalTrend } from '@/types'
-import { ensemblePredict } from './ml'
+import { forecastSeries, type ForecastDiagnostics } from './ml'
+import { formatNumberPtBr, formatPercentPtBr } from './format'
 
 export interface AggregateRecord extends ConabRecord {
   recordCount: number
   cropCount: number
+}
+
+/**
+ * Formas derivadas, como caroço de algodão, ficam fora de totais gerais
+ * quando a forma canônica do mesmo grupo também está no recorte. Se a pessoa
+ * selecionar só a forma derivada, ela continua analisável isoladamente.
+ */
+export function recordsForTotals(data: ConabRecord[]): ConabRecord[] {
+  const canonicalGroups = new Set(
+    data
+      .filter(record => record.includeInTotals !== false && record.aggregationGroup)
+      .map(record => record.aggregationGroup),
+  )
+  return data.filter(record =>
+    record.includeInTotals !== false ||
+    !record.aggregationGroup ||
+    !canonicalGroups.has(record.aggregationGroup),
+  )
 }
 
 export function weightedProductivity(data: ConabRecord[]): number {
@@ -31,6 +50,10 @@ function aggregateGroup(
     area: data.reduce((sum, d) => sum + d.area, 0),
     timestamp: data[0]?.timestamp ?? '',
     sourceId: identity.sourceId,
+    productId: identity.productId ?? (new Set(data.map(d => d.productId)).size === 1 ? data[0]?.productId : undefined),
+    category: identity.category ?? (new Set(data.map(d => d.category)).size === 1 ? data[0]?.category : undefined),
+    aggregationGroup: identity.aggregationGroup,
+    includeInTotals: identity.includeInTotals,
     recordCount: data.length,
     cropCount: crops.size,
   }
@@ -38,7 +61,7 @@ function aggregateGroup(
 
 export function aggregateByYear(data: ConabRecord[]): AggregateRecord[] {
   const groups = new Map<number, ConabRecord[]>()
-  data.forEach(record => groups.set(record.year, [...(groups.get(record.year) ?? []), record]))
+  recordsForTotals(data).forEach(record => groups.set(record.year, [...(groups.get(record.year) ?? []), record]))
   return [...groups.entries()]
     .sort(([a], [b]) => a - b)
     .map(([year, records]) => aggregateGroup(records, { id: `ano-${year}`, year }))
@@ -46,7 +69,7 @@ export function aggregateByYear(data: ConabRecord[]): AggregateRecord[] {
 
 export function aggregateByStateYear(data: ConabRecord[]): AggregateRecord[] {
   const groups = new Map<string, ConabRecord[]>()
-  data.forEach(record => {
+  recordsForTotals(data).forEach(record => {
     const key = `${record.year}|${record.state}`
     groups.set(key, [...(groups.get(key) ?? []), record])
   })
@@ -76,16 +99,18 @@ export function seriesFor(data: ConabRecord[], state?: string, crop?: string): A
  * would silently compare a fragment with complete years.
  */
 export function referenceYear(data: ConabRecord[]): number {
-  if (data.length === 0) return 0
+  const totals = recordsForTotals(data)
+  if (totals.length === 0) return 0
   const byYear = new Map<number, ConabRecord[]>()
-  data.forEach(record => byYear.set(record.year, [...(byYear.get(record.year) ?? []), record]))
+  totals.forEach(record => byYear.set(record.year, [...(byYear.get(record.year) ?? []), record]))
   const broadYears = [...byYear.entries()]
     .filter(([, records]) => records.length >= 50 && new Set(records.map(r => r.crop)).size >= 5)
     .map(([year]) => year)
   return broadYears.length > 0 ? Math.max(...broadYears) : Math.max(...byYear.keys())
 }
 
-export function summarizeRecords(data: ConabRecord[]) {
+export function summarizeRecords(input: ConabRecord[]) {
+  const data = recordsForTotals(input)
   const stateTotals = new Map<string, number>()
   data.forEach(record => stateTotals.set(record.state, (stateTotals.get(record.state) ?? 0) + record.production))
   const leader = [...stateTotals.entries()].sort((a, b) => b[1] - a[1])[0]
@@ -101,27 +126,67 @@ export function summarizeRecords(data: ConabRecord[]) {
   }
 }
 
-export const runPredictiveModel = (data: ConabRecord[], horizon: number = 3): Prediction[] => {
-  const annual = aggregateByYear(data).filter(d => d.production > 0)
-  if (annual.length < 3) return []
-  const lastYear = annual[annual.length - 1].year
-  return ensemblePredict(annual.map(d => d.production), horizon, lastYear).map(pred => ({
-    targetYear: pred.targetYear,
-    predictedValue: pred.predictedValue,
-    lowerBound: pred.lowerBound,
-    upperBound: pred.upperBound,
-    growthRate: pred.growthRate,
-    confidenceScore: pred.confidenceScore,
-    equations: pred.models,
-  }))
+/**
+ * Previsão sobre a série anual agregada do recorte. Só o trecho final de
+ * anos consecutivos entra: ano faltante ou produção zero não é pulado em
+ * silêncio, porque isso fingiria uma série anual regular que não existe.
+ * Série curta ou com zero volta vazia e diagnostics.reason explica.
+ */
+export const runPredictiveModelDetailed = (
+  data: ConabRecord[],
+  horizon: number = 3,
+): { predictions: Prediction[]; diagnostics: ForecastDiagnostics } => {
+  const annual = aggregateByYear(data)
+  let start = annual.length - 1
+  while (start > 0 && annual[start - 1].year === annual[start].year - 1) start -= 1
+  const consecutive = annual.slice(start)
+  const lastYear = consecutive[consecutive.length - 1]?.year ?? 0
+  const { predictions, diagnostics } = forecastSeries(
+    consecutive.map(d => d.production),
+    horizon,
+    lastYear,
+  )
+  const backtest = diagnostics.backtest
+  return {
+    diagnostics,
+    predictions: predictions.map(pred => ({
+      targetYear: pred.targetYear,
+      predictedValue: pred.predictedValue,
+      lowerBound: pred.lowerBound,
+      upperBound: pred.upperBound,
+      growthRate: pred.growthRate,
+      // Alias de compatibilidade: cobertura medida do intervalo, não
+      // índice de ajuste. Ver Prediction.confidenceScore.
+      confidenceScore: backtest?.intervalCoverage ?? 0,
+      equations: pred.models,
+      horizon: pred.horizon,
+      modelLabel: diagnostics.chosenModel?.label,
+      modelWeights: diagnostics.models.map(m => ({
+        model: m.model,
+        label: m.label,
+        weight: m.weight,
+        wape: m.wape,
+      })),
+      backtestMae: backtest?.mae,
+      backtestWape: backtest?.wape,
+      baselineWape: backtest?.baselineWape,
+      skillVsNaive: backtest?.skillVsNaive,
+      nominalCoverage: backtest?.nominalCoverage,
+      intervalCoverage: backtest?.intervalCoverage ?? null,
+      backtestOrigins: backtest?.origins,
+    })),
+  }
 }
+
+export const runPredictiveModel = (data: ConabRecord[], horizon: number = 3): Prediction[] =>
+  runPredictiveModelDetailed(data, horizon).predictions
 
 export const calculateEfficiencyMatrix = (
   data: ConabRecord[],
   year: number = referenceYear(data),
   crop?: string,
 ): EfficiencyEntry[] => {
-  const selected = data.filter(d => d.year === year && (!crop || d.crop === crop))
+  const selected = recordsForTotals(data.filter(d => d.year === year && (!crop || d.crop === crop)))
   const byState = aggregateByStateYear(selected)
   const nationalProductivity = weightedProductivity(selected)
   const previousByState = new Map(
@@ -165,11 +230,11 @@ export const generateRegionalRecommendations = (
   if (!entry) return [`Sem registros de ${crop ?? 'culturas'} para ${state} em ${year}.`]
   const scope = crop ?? 'o conjunto de culturas do snapshot'
   const recommendations = [
-    `${state} ocupa a posição ${entry.rank} em produtividade ponderada de ${scope} em ${year}, com índice ${entry.efficiencyIndex.toFixed(2)}x frente à média nacional ponderada.`,
+    `${state} ocupa a posição ${entry.rank} em produtividade ponderada de ${scope} em ${year}, com índice ${formatNumberPtBr(entry.efficiencyIndex, 2)}x frente à média nacional ponderada.`,
   ]
   if (entry.productivityChange !== null) {
     recommendations.push(
-      `A produtividade ponderada variou ${entry.productivityChange >= 0 ? '+' : ''}${entry.productivityChange.toFixed(1)}% em relação a ${year - 1}, no mesmo recorte.`,
+      `A produtividade ponderada variou ${formatPercentPtBr(entry.productivityChange, 1, { signed: true })} em relação a ${year - 1}, no mesmo recorte.`,
     )
   }
   if (entry.anomaliesDetected > 0) {

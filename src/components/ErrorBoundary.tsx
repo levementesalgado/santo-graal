@@ -1,18 +1,16 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component } from 'preact'
+import type { ComponentChildren } from 'preact'
 
-interface Props { children: ReactNode }
+interface Props { children: ComponentChildren }
 interface State { hasError: boolean; error: Error | null }
 
 export class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
+  state: State = { hasError: false, error: null }
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+    return { hasError: true, error }
   }
-  componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error('[ErrorBoundary]', error, errorInfo);
+  componentDidCatch(error: Error): void {
+    console.error('[ErrorBoundary]', error)
   }
   render() {
     if (this.state.hasError) {
@@ -27,8 +25,8 @@ export class ErrorBoundary extends Component<Props, State> {
             </button>
           </div>
         </div>
-      );
+      )
     }
-    return this.props.children;
+    return this.props.children
   }
 }

@@ -20,7 +20,11 @@ function isRecord(value: unknown): value is ConabRecord {
     typeof record.production === 'number' &&
     typeof record.productivity === 'number' &&
     typeof record.area === 'number' &&
-    typeof record.timestamp === 'string'
+    typeof record.timestamp === 'string' &&
+    typeof record.productId === 'string' &&
+    typeof record.category === 'string' &&
+    typeof record.aggregationGroup === 'string' &&
+    typeof record.includeInTotals === 'boolean'
   )
 }
 
@@ -42,10 +46,12 @@ export async function fetchConabSnapshot(
   }
   const snapshot = (await response.json()) as Partial<ConabSnapshot>
   if (
-    snapshot.schemaVersion !== 1 ||
+    snapshot.schemaVersion !== 2 ||
     typeof snapshot.generatedAt !== 'string' ||
     typeof snapshot.contentHash !== 'string' ||
     !Array.isArray(snapshot.sources) ||
+    !Array.isArray(snapshot.products) ||
+    snapshot.products.length === 0 ||
     !Array.isArray(snapshot.records) ||
     !snapshot.records.every(isRecord)
   ) {
@@ -74,6 +80,7 @@ export async function fetchFilteredData(filters: ConabFilters): Promise<ConabRec
     (filters.years.length === 0 || filters.years.includes(record.year)) &&
     (filters.states.length === 0 || filters.states.includes(record.state)) &&
     (filters.crops.length === 0 || filters.crops.includes(record.crop)) &&
+    (!filters.categories?.length || filters.categories.includes(record.category ?? '')) &&
     record.productivity >= (filters.minProductivity || 0),
   )
 }

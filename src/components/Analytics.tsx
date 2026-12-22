@@ -1,10 +1,10 @@
-import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import {
   AlertTriangle, Lightbulb, Info,
   ArrowUpRight, ArrowDownRight, Minus, Activity
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+} from 'lucide-preact';
+import type { ComponentType } from 'preact';
+type LucideIcon = ComponentType<{ className?: string; size?: number }>;
 import type { ConabRecord } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -32,9 +32,9 @@ export function MetricsCard({ metric, value, trend, recommendation, unit = '', s
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-1">
-            <div className="text-3xl font-bold tracking-tighter text-foreground font-mono">
+            <div className="break-words text-2xl font-bold tracking-tighter text-foreground font-mono xl:text-3xl">
               {formattedValue}
-              <span className="text-lg ml-1 font-normal text-muted-foreground">{unit}</span>
+              <span className="ml-1 block text-sm font-normal text-muted-foreground sm:inline sm:text-base">{unit}</span>
             </div>
             {subtitle && <p className="text-xs text-muted-foreground font-medium">{subtitle}</p>}
             {recommendation && (

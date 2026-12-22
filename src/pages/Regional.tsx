@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useMemo, useState } from 'preact/hooks';
+import { motion, AnimatePresence } from '@/lib/motion';
 import {
   MapPin,
   TrendingUp,
@@ -10,7 +10,7 @@ import {
   Filter,
   BarChart3,
   Loader2
-} from 'lucide-react';
+} from 'lucide-preact';
 import {
   calculateEfficiencyMatrix,
   generateRegionalRecommendations,
@@ -22,12 +22,14 @@ import {
   EfficiencyHeatmap
 } from '@/components/Charts';
 import { MetricsTable } from '@/components/DataTable';
+import { ProductOptions } from '@/components/ProductOptions';
 import { IMAGES } from '@/assets/images';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAllConabData } from '@/hooks/useConabData';
 import type { ConabRecord, EfficiencyEntry } from '@/types';
+import { formatNumberPtBr } from '@/lib/format';
 
 const springProps = {
   type: "spring" as const,
@@ -45,7 +47,6 @@ export default function Regional() {
 
   const refYear = useMemo(() => referenceYear(allData), [allData]);
   const availableYears = useMemo(() => [...new Set(allData.map(d => d.year))].sort((a, b) => b - a), [allData]);
-  const availableCrops = useMemo(() => ['TODAS', ...[...new Set(allData.map(d => d.crop))].sort()], [allData]);
   const effectiveYear = selectedYear ?? refYear;
   const cropFilter = selectedCrop === 'TODAS' ? undefined : selectedCrop;
   const scopedData = useMemo(
@@ -101,13 +102,13 @@ export default function Regional() {
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs font-semibold text-muted-foreground">Ano
-            <select value={effectiveYear} onChange={e => setSelectedYear(Number(e.target.value))} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+            <select value={effectiveYear} onChange={e => setSelectedYear(Number((e.target as HTMLSelectElement).value))} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
               {availableYears.map(year => <option key={year} value={year}>{year}{year > refYear ? ' (parcial)' : ''}</option>)}
             </select>
           </label>
           <label className="text-xs font-semibold text-muted-foreground">Cultura
-            <select value={selectedCrop} onChange={e => setSelectedCrop(e.target.value)} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
-              {availableCrops.map(crop => <option key={crop} value={crop}>{crop === 'TODAS' ? 'Todas' : crop}</option>)}
+            <select value={selectedCrop} onChange={e => setSelectedCrop((e.target as HTMLSelectElement).value)} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+              <ProductOptions data={allData} includeAll />
             </select>
           </label>
           {regions.map((region) => (
@@ -156,7 +157,7 @@ export default function Regional() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-end">
                     <span className="text-xs text-muted-foreground">Produtividade ponderada em {effectiveYear}</span>
-                    <span className="font-mono font-bold">{item.avgProductivity.toLocaleString()} <small className="font-sans text-[10px]">kg/ha</small></span>
+                    <span className="font-mono font-bold">{formatNumberPtBr(item.avgProductivity, 0)} <small className="font-sans text-[10px]">kg/ha</small></span>
                   </div>
                   <div className="w-full bg-muted rounded-full h-1.5">
                     <div
@@ -239,7 +240,7 @@ export default function Regional() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="p-3 bg-background rounded-lg border border-border/50">
                         <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Eficiência Relativa</p>
-                        <p className="text-lg font-mono font-bold">{activeStateData.efficiencyIndex.toFixed(2)}x</p>
+                        <p className="text-lg font-mono font-bold">{formatNumberPtBr(activeStateData.efficiencyIndex, 2)}x</p>
                       </div>
                       <div className="p-3 bg-background rounded-lg border border-border/50">
                         <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Anomalias</p>
@@ -326,7 +327,7 @@ export default function Regional() {
           </div>
         </div>
 
-        <div className="h-[450px] w-full min-w-0 max-w-full overflow-hidden bg-card/50 rounded-xl">
+        <div className="w-full min-w-0 max-w-full bg-card/50 rounded-xl">
           <EfficiencyHeatmap data={scopedData} />
         </div>
       </Card>

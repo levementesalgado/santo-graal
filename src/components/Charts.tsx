@@ -1,359 +1,1220 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import type { ConabRecord } from '@/types'
 import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  ScatterChart,
-  Scatter,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  Area,
-  ComposedChart,
-  Cell,
-  ZAxis,
-} from 'recharts';
-import { motion } from 'framer-motion';
-import type { ConabRecord } from '@/types';
-import { aggregateByStateYear, aggregateByYear, referenceYear, runPredictiveModel } from '@/lib/analytics';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { springPresets } from '@/lib/motion';
+  aggregateByStateYear,
+  aggregateByYear,
+  referenceYear,
+  runPredictiveModel,
+} from '@/lib/analytics'
+import {
+  formatNumberPtBr,
+  formatPercentPtBr,
+  variationArrow,
+  variationTone,
+} from '@/lib/format'
 
-const CHART_COLORS = [
+/**
+ * Gráficos em SVG próprio, sem biblioteca de gráficos.
+ * - viewBox fixo + largura 100%: o navegador escala, sem medir o DOM.
+ * - Tooltip nativo via <title> em cada ponto/barra/bolha e title nas
+ *   células do heatmap; números principais também visíveis como rótulo.
+ * - Sem animação: render é só o desenho final.
+ */
+
+const SERIES_COLORS = [
   'var(--chart-1)',
   'var(--chart-2)',
   'var(--chart-3)',
   'var(--chart-4)',
   'var(--chart-5)',
-];
+]
 
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: Array<{
-    value?: number;
-    name?: string;
-    color?: string;
-    dataKey?: string | number;
-  }>;
-  label?: string | number;
+const REGION_COLORS: Record<string, string> = {
+  Norte: 'var(--chart-1)',
+  Nordeste: 'var(--chart-5)',
+  'Centro-Oeste': 'var(--chart-2)',
+  Sudeste: 'var(--chart-4)',
+  Sul: 'var(--chart-3)',
 }
 
-const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-card/90 backdrop-blur-md border border-border p-3 rounded-lg shadow-xl">
-        <p className="text-sm font-bold text-foreground mb-1">{label}</p>
-        {payload.map((entry, index) => (
-          <div key={index} className="flex items-center gap-2 text-xs">
-            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-            <span className="text-muted-foreground font-medium">{entry.name}:</span>
-            <span className="font-mono font-bold">{entry.value?.toLocaleString()}</span>
-          </div>
-        ))}
-      </div>
-    );
+const UP_COLOR = 'var(--primary)'
+const DOWN_COLOR = 'var(--destructive)'
+const NEUTRAL_COLOR = 'var(--muted-foreground)'
+
+function toneColor(value: number): string {
+  const tone = variationTone(value)
+  if (tone === 'up') return UP_COLOR
+  if (tone === 'down') return DOWN_COLOR
+  return NEUTRAL_COLOR
+}
+
+function variationText(value: number): string {
+  return `${variationArrow(value)} ${formatPercentPtBr(value, 1, { signed: true })}`
+}
+
+/** Ticks "redondos" de 0 até cobrir max (passos 1/2/2,5/5/10 × 10^n). */
+function niceTicks(max: number, count = 5): { ticks: number[]; top: number; step: number } {
+  if (!(max > 0)) return { ticks: [0], top: 1, step: 1 }
+  const raw = max / count
+  const magnitude = 10 ** Math.floor(Math.log10(raw))
+  const normalized = raw / magnitude
+  const step =
+    (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10) *
+    magnitude
+  const top = Math.ceil(max / step) * step
+  const ticks: number[] = []
+  for (let value = 0; value <= top + step / 1000; value += step) {
+    ticks.push(Math.round(value * 1000) / 1000)
   }
-  return null;
-};
+  return { ticks, top, step }
+}
+
+/** Ticks redondos dentro de [min, max], para eixos que não começam em zero. */
+function rangeTicks(min: number, max: number, count = 5) {
+  if (!(max > min)) return { ticks: [min], bottom: min, top: min + 1, step: 1 }
+  const { step } = niceTicks(max - min, count)
+  const bottom = Math.floor(min / step) * step
+  const top = Math.ceil(max / step) * step
+  const ticks: number[] = []
+  for (let value = bottom; value <= top + step / 1000; value += step) {
+    ticks.push(Math.round(value * 1000) / 1000)
+  }
+  return { ticks, bottom, top, step }
+}
+
+function tickFormatter(step: number): (value: number) => string {
+  const digits = step >= 1 ? 0 : step >= 0.1 ? 1 : 2
+  return (value) => formatNumberPtBr(value, digits)
+}
+
+/** Escolhe no máximo maxTicks anos, sempre incluindo o último. */
+function pickYearTicks(years: number[], maxTicks = 8): number[] {
+  if (years.length <= maxTicks) return years
+  const stride = Math.ceil(years.length / maxTicks)
+  const picked = years.filter((_, index) => index % stride === 0)
+  const last = years[years.length - 1]
+  if (picked[picked.length - 1] !== last) {
+    if (last - picked[picked.length - 1] < stride / 2) picked.pop()
+    picked.push(last)
+  }
+  return picked
+}
+
+/** Largura estimada do maior rótulo de tick, para a margem esquerda. */
+function labelMargin(labels: string[], extra = 14): number {
+  const longest = labels.reduce((max, label) => Math.max(max, label.length), 0)
+  return Math.max(44, longest * 7 + extra)
+}
+
+interface Pt {
+  x: number
+  y: number
+}
+
+function linePath(points: Pt[]): string {
+  return points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+    .join(' ')
+}
+
+/* ------------------------------------------------------------------ */
+/* Casca comum                                                         */
+/* ------------------------------------------------------------------ */
+
+interface LegendItem {
+  color: string
+  label: string
+  detail?: string
+  variation?: number
+  dashed?: boolean
+}
+
+function Legend({ items }: { items: LegendItem[] }) {
+  if (items.length === 0) return null
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 pb-1 text-xs">
+      {items.map((item) => (
+        <li key={item.label} className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{
+              backgroundColor: item.dashed ? 'transparent' : item.color,
+              border: item.dashed ? `2px dashed ${item.color}` : undefined,
+            }}
+          />
+          <span className="font-semibold text-foreground">{item.label}</span>
+          {item.detail && <span className="font-mono text-muted-foreground">{item.detail}</span>}
+          {item.variation !== undefined && Number.isFinite(item.variation) && (
+            <span className="font-mono font-semibold" style={{ color: toneColor(item.variation) }}>
+              {variationText(item.variation)}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ChartShell({
+  title,
+  subtitle,
+  legend,
+  minHeightClass = 'min-h-[220px]',
+  children,
+}: {
+  title: string
+  subtitle?: string
+  legend?: LegendItem[]
+  minHeightClass?: string
+  children: ComponentChildren
+}) {
+  return (
+    <section className="flex h-full w-full flex-col rounded-lg border border-border/50 bg-card/50 text-card-foreground shadow-sm">
+      <header className="px-6 pb-1 pt-5">
+        <h3 className="text-lg font-bold leading-tight">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
+      </header>
+      {legend && <Legend items={legend} />}
+      <div className={`min-h-0 flex-1 px-3 pb-3 ${minHeightClass}`}>{children}</div>
+    </section>
+  )
+}
+
+function EmptyState({ title, subtitle, message }: { title: string; subtitle?: string; message: string }) {
+  return (
+    <ChartShell title={title} subtitle={subtitle}>
+      <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
+        {message}
+      </div>
+    </ChartShell>
+  )
+}
+
+/** Grade horizontal + rótulos do eixo Y + título do eixo Y (com unidade). */
+function YAxis({
+  ticks,
+  format,
+  y,
+  left,
+  right,
+  title,
+}: {
+  ticks: number[]
+  format: (value: number) => string
+  y: (value: number) => number
+  left: number
+  right: number
+  title: string
+}) {
+  const midY = (y(ticks[0]) + y(ticks[ticks.length - 1])) / 2
+  return (
+    <g>
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line
+            x1={left}
+            x2={right}
+            y1={y(tick)}
+            y2={y(tick)}
+            stroke="var(--border)"
+            stroke-width="1"
+            stroke-dasharray={tick === ticks[0] ? undefined : '3 3'}
+          />
+          <text
+            x={left - 6}
+            y={y(tick)}
+            text-anchor="end"
+            dominant-baseline="middle"
+            font-size="11"
+            fill="var(--muted-foreground)"
+          >
+            {format(tick)}
+          </text>
+        </g>
+      ))}
+      <text
+        x={14}
+        y={midY}
+        text-anchor="middle"
+        font-size="11"
+        fill="var(--muted-foreground)"
+        transform={`rotate(-90 14 ${midY})`}
+      >
+        {title}
+      </text>
+    </g>
+  )
+}
+
+/** Rótulos do eixo X (anos) + título do eixo X. */
+function XYearAxis({
+  years,
+  x,
+  baseY,
+  title = 'Ano',
+}: {
+  years: number[]
+  x: (year: number) => number
+  baseY: number
+  title?: string
+}) {
+  return (
+    <g>
+      {years.map((year) => (
+        <text
+          key={year}
+          x={x(year)}
+          y={baseY + 16}
+          text-anchor="middle"
+          font-size="11"
+          fill="var(--muted-foreground)"
+        >
+          {year}
+        </text>
+      ))}
+      <text
+        x={(x(years[0]) + x(years[years.length - 1])) / 2}
+        y={baseY + 34}
+        text-anchor="middle"
+        font-size="11"
+        fill="var(--muted-foreground)"
+      >
+        {title}
+      </text>
+    </g>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Evolução da produção (linhas por UF; barras se um ano só)           */
+/* ------------------------------------------------------------------ */
 
 interface TimeSeriesChartProps {
-  data: ConabRecord[];
-  selectedState?: string;
-  selectedYear?: number;
+  data: ConabRecord[]
+  selectedState?: string
+  selectedYear?: number
 }
 
 export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSeriesChartProps) {
-  const { chartData, states } = useMemo(() => {
-    const scoped = selectedYear ? data.filter(d => d.year === selectedYear) : data.filter(d => d.year <= referenceYear(data));
-    const aggregated = aggregateByStateYear(scoped);
-    const yearForRanking = selectedYear ?? referenceYear(data);
-    const rankedStates = aggregateByStateYear(data.filter(d => d.year === yearForRanking))
+  const model = useMemo(() => {
+    const ref = referenceYear(data)
+    const scoped = selectedYear
+      ? data.filter((d) => d.year === selectedYear)
+      : data.filter((d) => d.year <= ref)
+    const aggregated = aggregateByStateYear(scoped)
+    const yearForRanking = selectedYear ?? ref
+    const rankedStates = aggregateByStateYear(data.filter((d) => d.year === yearForRanking))
       .sort((a, b) => b.production - a.production)
-      .map(d => d.state);
-    const selectedStates = selectedState ? [selectedState] : rankedStates.slice(0, 5);
-    const years = Array.from(new Set(aggregated.map(d => d.year))).sort((a, b) => a - b);
+      .map((d) => d.state)
+    const states = selectedState ? [selectedState] : rankedStates.slice(0, 5)
+    const series = states
+      .map((state, index) => {
+        const points = aggregated
+          .filter((d) => d.state === state)
+          .sort((a, b) => a.year - b.year)
+          .map((d) => ({ year: d.year, value: d.production }))
+        return { state, color: SERIES_COLORS[index % SERIES_COLORS.length], points }
+      })
+      .filter((s) => s.points.length > 0)
+    const years = Array.from(new Set(series.flatMap((s) => s.points.map((p) => p.year)))).sort(
+      (a, b) => a - b,
+    )
+    return { series, years }
+  }, [data, selectedState, selectedYear])
+
+  const title = 'Evolução da Produção'
+  const subtitle = selectedYear
+    ? `Produção em ${selectedYear}, culturas somadas (mil toneladas)`
+    : 'Culturas somadas por UF (mil toneladas)'
+
+  if (model.series.length === 0 || model.years.length === 0) {
+    return (
+      <EmptyState
+        title={title}
+        subtitle={subtitle}
+        message="Sem dados de produção para o recorte selecionado."
+      />
+    )
+  }
+
+  const { series, years } = model
+  const maxValue = Math.max(...series.flatMap((s) => s.points.map((p) => p.value)))
+  const { ticks, top, step } = niceTicks(maxValue)
+  const formatTick = tickFormatter(step)
+
+  const width = 680
+  const height = 320
+  const left = labelMargin(ticks.map(formatTick), 26)
+  const right = width - (years.length > 1 ? 48 : 16)
+  const plotTop = 14
+  const baseY = height - 44
+  const y = (value: number) => baseY - (value / top) * (baseY - plotTop)
+  const firstYear = years[0]
+  const lastYear = years[years.length - 1]
+  const x = (year: number) =>
+    years.length === 1
+      ? (left + right) / 2
+      : left + ((year - firstYear) / (lastYear - firstYear)) * (right - left)
+
+  const legend: LegendItem[] = series.map((s) => {
+    const first = s.points[0]
+    const last = s.points[s.points.length - 1]
     return {
-      states: selectedStates,
-      chartData: years.map(year => {
-        const entry: Record<string, number | string> = { year };
-        selectedStates.forEach(state => {
-          const record = aggregated.find(d => d.year === year && d.state === state);
-          if (record) entry[state] = record.production;
-        });
-        return entry;
-      }),
-    };
-  }, [data, selectedState, selectedYear]);
+      color: s.color,
+      label: s.state,
+      detail: `${formatNumberPtBr(last.value)} mil t em ${last.year}`,
+      variation:
+        s.points.length > 1 && first.value > 0
+          ? ((last.value - first.value) / first.value) * 100
+          : undefined,
+    }
+  })
+
+  const peak = series
+    .flatMap((s) => s.points.map((p) => ({ state: s.state, ...p })))
+    .sort((a, b) => b.value - a.value)[0]
+  const ariaLabel =
+    years.length === 1
+      ? `Produção em ${firstYear} por UF, em mil toneladas: ${series
+          .map((s) => `${s.state} ${formatNumberPtBr(s.points[0].value)}`)
+          .join(', ')}.`
+      : `Evolução da produção em mil toneladas de ${firstYear} a ${lastYear}, UFs ${series
+          .map((s) => s.state)
+          .join(', ')}. Maior valor: ${peak.state} em ${peak.year}, ${formatNumberPtBr(peak.value)} mil toneladas.`
 
   return (
-    <Card className="w-full h-full bg-card/50 backdrop-blur-sm border-border/50 hover:shadow-lg transition-shadow duration-300">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-lg font-bold flex items-center gap-2">
-          Evolução da Produção
-          <span className="text-xs font-normal text-muted-foreground">(mil toneladas, culturas somadas)</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="h-[300px] w-full pt-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} />
-            <Tooltip content={<CustomTooltip />} />
-            <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
-            {states.map((state, idx) => (
-              <Line key={state} type="monotone" dataKey={state} stroke={CHART_COLORS[idx % CHART_COLORS.length]} strokeWidth={3} dot={{ r: 4, strokeWidth: 2, fill: 'var(--card)' }} activeDot={{ r: 6, strokeWidth: 0 }} animationDuration={1500} />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
-  );
+    <ChartShell title={title} subtitle={subtitle} legend={legend} minHeightClass="min-h-[190px]">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-full w-full"
+        role="img"
+        aria-label={ariaLabel}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        <YAxis
+          ticks={ticks}
+          format={formatTick}
+          y={y}
+          left={left}
+          right={right}
+          title="Produção (mil t)"
+        />
+        {years.length === 1 ? (
+          <g>
+            {series.map((s, index) => {
+              const value = s.points[0].value
+              const slot = (right - left) / series.length
+              const barWidth = Math.min(72, slot * 0.6)
+              const barX = left + slot * index + (slot - barWidth) / 2
+              return (
+                <g key={s.state}>
+                  <rect
+                    x={barX}
+                    y={y(value)}
+                    width={barWidth}
+                    height={Math.max(0, baseY - y(value))}
+                    rx="4"
+                    fill={s.color}
+                    fill-opacity="0.85"
+                  >
+                    <title>{`${s.state} em ${firstYear}: ${formatNumberPtBr(value)} mil t`}</title>
+                  </rect>
+                  <text
+                    x={barX + barWidth / 2}
+                    y={y(value) - 6}
+                    text-anchor="middle"
+                    font-size="11"
+                    font-weight="600"
+                    fill="var(--foreground)"
+                  >
+                    {formatNumberPtBr(value)}
+                  </text>
+                  <text
+                    x={barX + barWidth / 2}
+                    y={baseY + 16}
+                    text-anchor="middle"
+                    font-size="11"
+                    font-weight="600"
+                    fill="var(--foreground)"
+                  >
+                    {s.state}
+                  </text>
+                </g>
+              )
+            })}
+            <text
+              x={(left + right) / 2}
+              y={baseY + 34}
+              text-anchor="middle"
+              font-size="11"
+              fill="var(--muted-foreground)"
+            >
+              UF
+            </text>
+          </g>
+        ) : (
+          <g>
+            {series.map((s) => {
+              // Quebra a linha onde falta ano, para não inventar trecho.
+              const segments: Pt[][] = []
+              let current: Pt[] = []
+              s.points.forEach((point, index) => {
+                if (index > 0 && point.year - s.points[index - 1].year > 1 && current.length > 0) {
+                  segments.push(current)
+                  current = []
+                }
+                current.push({ x: x(point.year), y: y(point.value) })
+              })
+              if (current.length > 0) segments.push(current)
+              const last = s.points[s.points.length - 1]
+              return (
+                <g key={s.state}>
+                  {segments
+                    .filter((segment) => segment.length > 1)
+                    .map((segment, index) => (
+                      <path
+                        key={index}
+                        d={linePath(segment)}
+                        fill="none"
+                        stroke={s.color}
+                        stroke-width="2.5"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      />
+                    ))}
+                  {s.points.map((point) => (
+                    <circle
+                      key={point.year}
+                      cx={x(point.year)}
+                      cy={y(point.value)}
+                      r="3"
+                      fill="var(--card)"
+                      stroke={s.color}
+                      stroke-width="2"
+                    >
+                      <title>{`${s.state} em ${point.year}: ${formatNumberPtBr(point.value)} mil t`}</title>
+                    </circle>
+                  ))}
+                  <text
+                    x={x(last.year) + 8}
+                    y={y(last.value)}
+                    dominant-baseline="middle"
+                    font-size="11"
+                    font-weight="700"
+                    fill={s.color}
+                  >
+                    {s.state}
+                  </text>
+                </g>
+              )
+            })}
+            <XYearAxis years={pickYearTicks(years)} x={x} baseY={baseY} />
+          </g>
+        )}
+      </svg>
+    </ChartShell>
+  )
 }
 
+/* ------------------------------------------------------------------ */
+/* Matriz de eficiência (heatmap em tabela, todos os anos)             */
+/* ------------------------------------------------------------------ */
+
 interface EfficiencyHeatmapProps {
-  data: ConabRecord[];
+  data: ConabRecord[]
+  /** Mantido por compatibilidade; a matriz agora é uma tabela única com rolagem horizontal. */
+  columns?: 1 | 2
 }
 
 export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
-  const { heatmapData, years } = useMemo(() => {
-    const aggregated = aggregateByStateYear(data.filter(d => d.year <= referenceYear(data)));
-    const states = Array.from(new Set(aggregated.map(d => d.state))).sort();
-    const selectedYears = Array.from(new Set(aggregated.map(d => d.year))).sort((a, b) => a - b).slice(-6);
-    return {
-      years: selectedYears,
-      heatmapData: states.map(state => {
-        const row: Record<string, string | number> = { state };
-        selectedYears.forEach(year => {
-          const record = aggregated.find(d => d.year === year && d.state === state);
-          row[`y${year}`] = record ? record.productivity : 0;
-        });
-        return row;
-      }),
-    };
-  }, [data]);
+  const model = useMemo(() => {
+    const ref = referenceYear(data)
+    const aggregated = aggregateByStateYear(data.filter((d) => d.year <= ref))
+    const states = Array.from(new Set(aggregated.map((d) => d.state))).sort()
+    // Todos os anos do recorte, do mais recente ao mais antigo: o recente
+    // fica visível sem rolar, e a rolagem horizontal leva aos anos antigos.
+    const years = Array.from(new Set(aggregated.map((d) => d.year))).sort((a, b) => b - a)
+    const byStateYear = new Map(
+      aggregated.map((d) => [`${d.state}|${d.year}`, d.productivity]),
+    )
+    const values = aggregated.map((d) => d.productivity).filter((v) => v > 0).sort((a, b) => a - b)
+    // Escala pelo percentil 95: um ano/UF extremo não apaga o resto.
+    const scaleMax = values.length > 0 ? values[Math.floor(values.length * 0.95)] : 1
+    return { ref, states, years, byStateYear, scaleMax: Math.max(scaleMax, 1) }
+  }, [data])
 
-  const getColor = (value: number) => {
-    if (value === 0) return 'transparent';
-    const intensity = Math.min(Math.max(value / 6000, 0.1), 1);
-    return `oklch(0.62 ${0.17 * intensity} 163 / ${0.3 + intensity * 0.7})`;
-  };
+  const title = 'Matriz de Eficiência (kg/ha)'
+  if (model.states.length === 0 || model.years.length === 0) {
+    return (
+      <EmptyState
+        title={title}
+        message="Sem dados de produtividade para o recorte selecionado."
+      />
+    )
+  }
+
+  const { ref, states, years, byStateYear, scaleMax } = model
+  const cellStyle = (value: number | undefined) => {
+    if (!value || value <= 0) return { color: 'var(--muted-foreground)' }
+    const intensity = Math.sqrt(Math.min(value / scaleMax, 1))
+    return {
+      backgroundColor: `oklch(0.62 ${0.05 + 0.12 * intensity} 163 / ${0.18 + intensity * 0.82})`,
+      color: intensity > 0.55 ? 'oklch(0.98 0.01 160)' : 'var(--foreground)',
+    }
+  }
 
   return (
-    <Card className="flex h-full w-full min-w-0 max-w-full flex-col bg-card/50 border-border/50 overflow-hidden">
-      <CardHeader className="shrink-0">
-        <CardTitle className="text-lg">Matriz de Eficiência (kg/ha)</CardTitle>
-        <CardDescription>Produtividade ponderada pela área, culturas somadas por UF e ano</CardDescription>
-      </CardHeader>
-      <CardContent className="min-h-0 max-w-full flex-1 overflow-auto pb-6">
-        <div className="min-w-[520px]">
-          <div className="sticky top-0 z-10 flex bg-card pb-2">
-            <div className="w-16 shrink-0" />
-            {years.map(year => (
-              <div key={year} className="flex-1 text-center text-xs font-mono text-muted-foreground">{year}</div>
-            ))}
-          </div>
-          {heatmapData.map((row, i) => (
-            <div key={row.state as string} className="flex h-9 items-center border-b border-border/20 last:border-0">
-              <div className="w-16 shrink-0 text-sm font-bold text-foreground">{row.state as string}</div>
-              {years.map(year => (
-                <motion.div
-                  key={year}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ ...springPresets.snappy, delay: Math.min(i, 10) * 0.02 }}
-                  className="flex-1 h-7 m-1 rounded-md flex items-center justify-center text-[10px] font-mono font-medium"
-                  style={{ backgroundColor: getColor(row[`y${year}`] as number), color: (row[`y${year}`] as number) > 3000 ? 'white' : 'var(--foreground)' }}
-                  title={`${row.state} - ${year}: ${(row[`y${year}`] as number).toFixed(0)} kg/ha ponderados`}
-                >
-                  {(row[`y${year}`] as number) > 0 ? Math.round(row[`y${year}`] as number) : '-'}
-                </motion.div>
-              ))}
-            </div>
-          ))}
+    <section className="w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-border/50 bg-card/50 text-card-foreground shadow-sm">
+      <header className="px-6 pb-2 pt-5">
+        <h3 className="text-lg font-bold leading-tight">{title}</h3>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Produtividade ponderada pela área, culturas somadas por UF e ano. {states.length} UFs e
+          todos os {years.length} anos do recorte, do mais recente ({years[0]}) ao mais antigo (
+          {years[years.length - 1]}). Role horizontalmente para ver os anos anteriores. Ano de
+          referência: {ref}.
+        </p>
+        <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span>Menor</span>
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-28 rounded"
+            style={{
+              background:
+                'linear-gradient(to right, oklch(0.62 0.05 163 / 0.18), oklch(0.62 0.17 163 / 1))',
+            }}
+          />
+          <span>Maior (escala até {formatNumberPtBr(scaleMax)} kg/ha)</span>
         </div>
-      </CardContent>
-    </Card>
-  );
+      </header>
+      <div className="overflow-x-auto px-3 pb-4">
+        <table className="border-separate [border-spacing:2px]">
+          <caption className="sr-only">
+            Produtividade em quilogramas por hectare por UF e ano, do ano mais recente ao mais
+            antigo.
+          </caption>
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-10 bg-card px-1 text-left text-[11px] font-bold text-foreground"
+              >
+                UF
+              </th>
+              {years.map((year) => (
+                <th
+                  key={year}
+                  scope="col"
+                  className={`min-w-[54px] px-1 text-center font-mono text-[11px] ${
+                    year === ref ? 'font-bold text-primary' : 'font-normal text-muted-foreground'
+                  }`}
+                  title={year === ref ? `${year} (ano de referência)` : String(year)}
+                >
+                  {year}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {states.map((state) => (
+              <tr key={state}>
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 bg-card px-1 text-left text-xs font-bold text-foreground"
+                >
+                  {state}
+                </th>
+                {years.map((year) => {
+                  const value = byStateYear.get(`${state}|${year}`)
+                  return (
+                    <td
+                      key={year}
+                      className="h-6 min-w-[54px] rounded px-1 text-center font-mono text-[10px] font-medium"
+                      style={cellStyle(value)}
+                      title={
+                        value && value > 0
+                          ? `${state} em ${year}: ${formatNumberPtBr(value)} kg/ha ponderados`
+                          : `${state} em ${year}: sem registro no recorte`
+                      }
+                    >
+                      {value && value > 0 ? formatNumberPtBr(value) : '–'}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 }
 
+/* ------------------------------------------------------------------ */
+/* Produção por UF (barras horizontais + variação anual)               */
+/* ------------------------------------------------------------------ */
+
 interface RegionalBarChartProps {
-  data: ConabRecord[];
-  selectedYear?: number;
+  data: ConabRecord[]
+  selectedYear?: number
 }
 
 export function RegionalBarChart({ data, selectedYear: propYear }: RegionalBarChartProps) {
-  const dataYears = useMemo(() => data.map(d => d.year), [data]);
-  const selectedYear = propYear ?? referenceYear(data);
-  const chartData = useMemo(() => {
-    return aggregateByStateYear(data.filter(d => d.year === selectedYear))
+  const selectedYear = propYear ?? referenceYear(data)
+  const model = useMemo(() => {
+    const current = aggregateByStateYear(data.filter((d) => d.year === selectedYear))
       .sort((a, b) => b.production - a.production)
-      .slice(0, 10);
-  }, [data, selectedYear]);
+      .slice(0, 10)
+    const previousYear = data
+      .map((d) => d.year)
+      .filter((year) => year < selectedYear)
+      .sort((a, b) => b - a)[0]
+    const previous = new Map(
+      previousYear
+        ? aggregateByStateYear(data.filter((d) => d.year === previousYear)).map((d) => [
+            d.state,
+            d.production,
+          ])
+        : [],
+    )
+    return {
+      previousYear,
+      rows: current.map((row) => {
+        const before = previous.get(row.state)
+        return {
+          ...row,
+          variation:
+            before && before > 0 ? ((row.production - before) / before) * 100 : undefined,
+        }
+      }),
+    }
+  }, [data, selectedYear])
+
+  const title = `Produção Total por UF (${selectedYear || 'sem ano'})`
+  if (model.rows.length === 0) {
+    return (
+      <EmptyState
+        title={title}
+        message="Sem dados de produção para o ano e o recorte selecionados."
+      />
+    )
+  }
+
+  const { rows, previousYear } = model
+  const maxValue = Math.max(...rows.map((row) => row.production))
+  const { ticks, top, step } = niceTicks(maxValue, 4)
+  const formatTick = tickFormatter(step)
+
+  const width = 680
+  const rowHeight = 30
+  const plotTop = 8
+  const baseY = plotTop + rows.length * rowHeight
+  const height = baseY + 44
+  const left = 44
+  // Espaço à direita para o rótulo "valor mil t ↑ +x,x%" da maior barra.
+  const right = width - 190
+  const x = (value: number) => left + (value / top) * (right - left)
+
+  const ariaLabel = `Produção total por UF em ${selectedYear}, em mil toneladas: ${rows
+    .map((row) => `${row.state} ${formatNumberPtBr(row.production)}`)
+    .join(', ')}.`
 
   return (
-    <Card className="w-full h-full bg-card/50 border-border/50">
-      <CardHeader>
-        <CardTitle className="text-lg">Produção Total por UF ({selectedYear})</CardTitle>
-      </CardHeader>
-      <CardContent className="h-[350px] w-full pt-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} layout="vertical" margin={{ left: 30 }}>
-            <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="var(--border)" />
-            <XAxis type="number" axisLine={false} tickLine={false} hide />
-            <YAxis
-              dataKey="state"
-              type="category"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: 'var(--foreground)', fontSize: 12, fontWeight: 600 }}
+    <ChartShell
+      title={title}
+      subtitle={
+        previousYear
+          ? `Top ${rows.length} UFs, culturas somadas. Variação contra ${previousYear}.`
+          : `Top ${rows.length} UFs, culturas somadas.`
+      }
+      minHeightClass="min-h-[240px]"
+    >
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-full w-full"
+        role="img"
+        aria-label={ariaLabel}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line
+              x1={x(tick)}
+              x2={x(tick)}
+              y1={plotTop}
+              y2={baseY}
+              stroke="var(--border)"
+              stroke-width="1"
+              stroke-dasharray={tick === 0 ? undefined : '3 3'}
             />
-            <Tooltip content={<CustomTooltip />} />
-            <Bar
-              dataKey="production"
-              radius={[0, 10, 10, 0]}
-              barSize={24}
-              animationDuration={2000}
+            <text
+              x={x(tick)}
+              y={baseY + 16}
+              text-anchor="middle"
+              font-size="11"
+              fill="var(--muted-foreground)"
             >
-              {chartData.map((_, index) => (
-                <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} fillOpacity={0.8} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
-  );
+              {formatTick(tick)}
+            </text>
+          </g>
+        ))}
+        <text
+          x={(left + right) / 2}
+          y={baseY + 34}
+          text-anchor="middle"
+          font-size="11"
+          fill="var(--muted-foreground)"
+        >
+          Produção (mil t)
+        </text>
+        {rows.map((row, index) => {
+          const barY = plotTop + index * rowHeight + 4
+          const barHeight = rowHeight - 9
+          const barEnd = x(row.production)
+          return (
+            <g key={row.state}>
+              <text
+                x={left - 8}
+                y={barY + barHeight / 2}
+                text-anchor="end"
+                dominant-baseline="middle"
+                font-size="12"
+                font-weight="700"
+                fill="var(--foreground)"
+              >
+                {row.state}
+              </text>
+              <rect
+                x={left}
+                y={barY}
+                width={Math.max(2, barEnd - left)}
+                height={barHeight}
+                rx="4"
+                fill="var(--primary)"
+                fill-opacity={String(1 - index * 0.055)}
+              >
+                <title>
+                  {`${row.state} em ${selectedYear}: ${formatNumberPtBr(row.production)} mil t, ` +
+                    `${formatNumberPtBr(row.area)} mil ha, ${formatNumberPtBr(row.productivity)} kg/ha` +
+                    (row.variation !== undefined && previousYear
+                      ? `, variação de ${variationText(row.variation)} contra ${previousYear}`
+                      : '')}
+                </title>
+              </rect>
+              <text
+                x={barEnd + 8}
+                y={barY + barHeight / 2}
+                dominant-baseline="middle"
+                font-size="11"
+                fill="var(--foreground)"
+              >
+                <tspan font-weight="600">{formatNumberPtBr(row.production)} mil t</tspan>
+                {row.variation !== undefined && (
+                  <tspan dx="8" font-weight="700" fill={toneColor(row.variation)}>
+                    {variationText(row.variation)}
+                  </tspan>
+                )}
+              </text>
+            </g>
+          )
+        })}
+      </svg>
+    </ChartShell>
+  )
 }
 
+/* ------------------------------------------------------------------ */
+/* Área x produtividade (bolhas por UF)                                */
+/* ------------------------------------------------------------------ */
+
 interface ProductivityScatterProps {
-  data: ConabRecord[];
+  data: ConabRecord[]
 }
 
 export function ProductivityScatter({ data }: ProductivityScatterProps) {
-  const scatterYear = useMemo(() => referenceYear(data), [data]);
-  const chartData = useMemo(() => {
-    return aggregateByStateYear(data.filter(d => d.year === scatterYear)).map(d => ({
-      x: d.area,
-      y: d.productivity,
-      z: d.production,
-      name: d.state,
-      region: d.region
-    }));
-  }, [data, scatterYear]);
+  const scatterYear = useMemo(() => referenceYear(data), [data])
+  const points = useMemo(
+    () =>
+      aggregateByStateYear(data.filter((d) => d.year === scatterYear))
+        .filter((d) => d.area > 0 && d.productivity > 0)
+        .map((d) => ({
+          state: d.state,
+          region: d.region,
+          area: d.area,
+          productivity: d.productivity,
+          production: d.production,
+        })),
+    [data, scatterYear],
+  )
+
+  const title = `Área x Produtividade Ponderada (${scatterYear || 'sem ano'})`
+  const subtitle =
+    'Uma bolha por UF no ano de referência do recorte. Tamanho da bolha: produção total.'
+  if (points.length === 0) {
+    return (
+      <EmptyState
+        title={title}
+        subtitle={subtitle}
+        message="Sem dados de área e produtividade para o recorte selecionado."
+      />
+    )
+  }
+
+  const maxArea = Math.max(...points.map((p) => p.area))
+  const maxProduction = Math.max(...points.map((p) => p.production))
+  const xScale = niceTicks(maxArea, 5)
+  const yScale = rangeTicks(
+    Math.min(...points.map((p) => p.productivity)),
+    Math.max(...points.map((p) => p.productivity)),
+    5,
+  )
+  const formatX = tickFormatter(xScale.step)
+  const formatY = tickFormatter(yScale.step)
+
+  const width = 680
+  const height = 360
+  const left = labelMargin(yScale.ticks.map(formatY), 26)
+  const right = width - 24
+  const plotTop = 16
+  const baseY = height - 48
+  const x = (value: number) => left + (value / xScale.top) * (right - left)
+  const y = (value: number) =>
+    baseY - ((value - yScale.bottom) / (yScale.top - yScale.bottom)) * (baseY - plotTop)
+  const radius = (production: number) =>
+    5 + 13 * Math.sqrt(Math.max(production, 0) / Math.max(maxProduction, 1))
+
+  const regions = Array.from(new Set(points.map((p) => p.region))).sort()
+  const legend: LegendItem[] = regions.map((region) => ({
+    color: REGION_COLORS[region] ?? 'var(--primary)',
+    label: region,
+  }))
+
+  const largestArea = [...points].sort((a, b) => b.area - a.area)[0]
+  const bestProductivity = [...points].sort((a, b) => b.productivity - a.productivity)[0]
+  const ariaLabel =
+    `Área plantada em mil hectares contra produtividade em quilogramas por hectare, ` +
+    `${points.length} UFs em ${scatterYear}. Maior área: ${largestArea.state}, ` +
+    `${formatNumberPtBr(largestArea.area)} mil hectares. Maior produtividade: ` +
+    `${bestProductivity.state}, ${formatNumberPtBr(bestProductivity.productivity)} quilogramas por hectare.`
 
   return (
-    <Card className="w-full h-full bg-card/50 border-border/50">
-      <CardHeader>
-        <CardTitle className="text-lg">Área x Produtividade Ponderada ({scatterYear})</CardTitle>
-        <CardDescription>Uma bolha por UF no ano de referência do recorte. Tamanho representa produção total.</CardDescription>
-      </CardHeader>
-      <CardContent className="h-[350px] w-full pt-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-            <XAxis
-              type="number"
-              dataKey="x"
-              name="Área"
-              unit=" mil ha"
-              axisLine={false}
-              tickLine={false}
-              label={{ value: 'Área Plantada', position: 'insideBottom', offset: -10, fill: 'var(--muted-foreground)' }}
+    <ChartShell title={title} subtitle={subtitle} legend={legend} minHeightClass="min-h-[260px]">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-full w-full"
+        role="img"
+        aria-label={ariaLabel}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        <YAxis
+          ticks={yScale.ticks}
+          format={formatY}
+          y={y}
+          left={left}
+          right={right}
+          title="Produtividade (kg/ha)"
+        />
+        {xScale.ticks.map((tick) => (
+          <g key={tick}>
+            <line
+              x1={x(tick)}
+              x2={x(tick)}
+              y1={plotTop}
+              y2={baseY}
+              stroke="var(--border)"
+              stroke-width="1"
+              stroke-dasharray={tick === 0 ? undefined : '3 3'}
             />
-            <YAxis
-              type="number"
-              dataKey="y"
-              name="Produtividade"
-              unit=" kg/ha"
-              axisLine={false}
-              tickLine={false}
-              label={{ value: 'Produtividade', angle: -90, position: 'insideLeft', fill: 'var(--muted-foreground)' }}
-            />
-            <ZAxis type="number" dataKey="z" range={[100, 3000]} name="Produção" />
-            <Tooltip cursor={{ strokeDasharray: '3 3' }} content={<CustomTooltip />} />
-            <Scatter name="Estados" data={chartData} fill="var(--primary)" animationDuration={1500}>
-              {chartData.map((entry, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={CHART_COLORS[index % CHART_COLORS.length]}
-                  fillOpacity={0.6}
-                  stroke={CHART_COLORS[index % CHART_COLORS.length]}
-                  strokeWidth={2}
-                />
-              ))}
-            </Scatter>
-          </ScatterChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
-  );
+            <text
+              x={x(tick)}
+              y={baseY + 16}
+              text-anchor="middle"
+              font-size="11"
+              fill="var(--muted-foreground)"
+            >
+              {formatX(tick)}
+            </text>
+          </g>
+        ))}
+        <text
+          x={(left + right) / 2}
+          y={baseY + 36}
+          text-anchor="middle"
+          font-size="11"
+          fill="var(--muted-foreground)"
+        >
+          Área plantada (mil ha)
+        </text>
+        {[...points]
+          .sort((a, b) => b.production - a.production)
+          .map((point) => {
+            const cx = x(point.area)
+            const cy = y(point.productivity)
+            const r = radius(point.production)
+            const color = REGION_COLORS[point.region] ?? 'var(--primary)'
+            return (
+              <g key={point.state}>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={r}
+                  fill={color}
+                  fill-opacity="0.55"
+                  stroke={color}
+                  stroke-width="1.5"
+                >
+                  <title>
+                    {`${point.state} (${point.region}) em ${scatterYear}: ` +
+                      `${formatNumberPtBr(point.area)} mil ha, ` +
+                      `${formatNumberPtBr(point.productivity)} kg/ha, ` +
+                      `${formatNumberPtBr(point.production)} mil t`}
+                  </title>
+                </circle>
+                <text
+                  x={cx}
+                  y={r >= 10 ? cy : cy - r - 4}
+                  text-anchor="middle"
+                  dominant-baseline="middle"
+                  font-size="10"
+                  font-weight="700"
+                  fill={r >= 10 ? 'oklch(0.98 0.01 160)' : 'var(--foreground)'}
+                  pointer-events="none"
+                >
+                  {point.state}
+                </text>
+              </g>
+            )
+          })}
+      </svg>
+    </ChartShell>
+  )
 }
+
+/* ------------------------------------------------------------------ */
+/* Modelo preditivo (real + projeção + faixa do ensemble)              */
+/* ------------------------------------------------------------------ */
 
 interface PredictionChartProps {
-  data: ConabRecord[];
-  selectedState?: string;
-  showPredictions?: boolean;
+  data: ConabRecord[]
+  selectedState?: string
+  showPredictions?: boolean
+  horizon?: number
 }
 
-export function PredictionChart({ data, selectedState = 'MG', showPredictions = true, horizon = 4 }: PredictionChartProps & { horizon?: number }) {
+export function PredictionChart({
+  data,
+  selectedState = 'MG',
+  showPredictions = true,
+  horizon = 4,
+}: PredictionChartProps) {
+  const stateInData = useMemo(() => data.some((d) => d.state === selectedState), [data, selectedState])
   const stateData = useMemo(
-    () => data.some(d => d.state === selectedState) ? data.filter(d => d.state === selectedState) : data,
-    [data, selectedState],
-  );
-  const annual = useMemo(() => aggregateByYear(stateData), [stateData]);
-  const predictions = useMemo(() => runPredictiveModel(stateData, horizon), [stateData, horizon]);
+    () => (stateInData ? data.filter((d) => d.state === selectedState) : data),
+    [data, selectedState, stateInData],
+  )
+  const annual = useMemo(
+    () => aggregateByYear(stateData).filter((d) => d.production > 0),
+    [stateData],
+  )
+  const predictions = useMemo(() => runPredictiveModel(stateData, horizon), [stateData, horizon])
 
-  const chartData = useMemo(() => [
-    ...annual.map(d => ({ year: d.year, historical: d.production })),
-    ...predictions.map(p => ({
-      year: p.targetYear,
-      projected: p.predictedValue,
-      lower: p.lowerBound,
-      upper: p.upperBound,
-    })),
-  ].sort((a, b) => a.year - b.year), [annual, predictions]);
+  if (!showPredictions) return null
 
-  if (!showPredictions) return null;
+  const title = `Modelo Preditivo: ${selectedState}`
+  if (annual.length === 0) {
+    return (
+      <EmptyState
+        title={title}
+        message="Sem série histórica de produção para projetar neste recorte."
+      />
+    )
+  }
+
+  const lastReal = annual[annual.length - 1]
+  const years = [
+    ...annual.map((d) => d.year),
+    ...predictions.map((p) => p.targetYear),
+  ].sort((a, b) => a - b)
+  const firstYear = years[0]
+  const lastYear = years[years.length - 1]
+  const maxValue = Math.max(
+    ...annual.map((d) => d.production),
+    ...predictions.map((p) => p.upperBound),
+  )
+  const { ticks, top, step } = niceTicks(maxValue)
+  const formatTick = tickFormatter(step)
+
+  const width = 680
+  const height = 340
+  const left = labelMargin(ticks.map(formatTick), 26)
+  const right = width - 20
+  const plotTop = 22
+  const baseY = height - 44
+  const x = (year: number) =>
+    lastYear === firstYear
+      ? (left + right) / 2
+      : left + ((year - firstYear) / (lastYear - firstYear)) * (right - left)
+  const y = (value: number) => baseY - (value / top) * (baseY - plotTop)
+
+  const realPoints: Pt[] = annual.map((d) => ({ x: x(d.year), y: y(d.production) }))
+  const projectedPoints: Pt[] = [
+    { x: x(lastReal.year), y: y(lastReal.production) },
+    ...predictions.map((p) => ({ x: x(p.targetYear), y: y(p.predictedValue) })),
+  ]
+  const bandPoints: Pt[] =
+    predictions.length > 0
+      ? [
+          { x: x(lastReal.year), y: y(lastReal.production) },
+          ...predictions.map((p) => ({ x: x(p.targetYear), y: y(p.upperBound) })),
+          ...[...predictions].reverse().map((p) => ({ x: x(p.targetYear), y: y(p.lowerBound) })),
+        ]
+      : []
+
+  const legend: LegendItem[] = [
+    { color: 'var(--primary)', label: 'Real', detail: `até ${lastReal.year}` },
+    ...(predictions.length > 0
+      ? [
+          { color: 'var(--accent)', label: 'Predição', dashed: true },
+          { color: 'var(--accent)', label: 'Faixa do ensemble' },
+        ]
+      : []),
+  ]
+
+  const ariaLabel =
+    `Produção real de ${selectedState} em mil toneladas de ${firstYear} a ${lastReal.year}, ` +
+    `último valor ${formatNumberPtBr(lastReal.production)} em ${lastReal.year}` +
+    (predictions.length > 0
+      ? `, com projeção até ${lastYear}: ${predictions
+          .map((p) => `${p.targetYear} ${formatNumberPtBr(p.predictedValue)}`)
+          .join(', ')} mil toneladas.`
+      : ', sem projeção por série insuficiente.')
 
   return (
-    <Card className="w-full h-full bg-card/50 border-primary/20 shadow-primary/5">
-      <CardHeader>
-        <CardTitle className="text-lg flex items-center justify-between">
-          <span>Modelo Preditivo: {selectedState}</span>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded-full bg-primary" />
-              <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-tighter">Real</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded-full bg-accent border border-dashed" />
-              <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-tighter">Predição</span>
-            </div>
-          </div>
-        </CardTitle>
-        <div className="mt-2 p-2 bg-muted/30 rounded font-mono text-[10px] text-primary/80">
-          {predictions[0]?.equations[0] ?? 'Série insuficiente para projetar.'}
+    <ChartShell
+      title={title}
+      subtitle={
+        stateInData
+          ? 'Produção anual (mil toneladas) e projeção do ensemble.'
+          : `${selectedState} sem registros neste recorte; série agregada do recorte inteiro.`
+      }
+      legend={legend}
+      minHeightClass="min-h-[260px]"
+    >
+      <div className="flex h-full flex-col">
+        <div className="mx-3 mb-1 rounded bg-muted/30 px-2 py-1.5 font-mono text-[10px] text-primary/80">
+          {predictions[0]?.equations[0] ?? 'Série insuficiente para projetar; mostrando só o histórico.'}
         </div>
-      </CardHeader>
-      <CardContent className="h-[400px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)' }} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)' }} />
-            <Tooltip content={<CustomTooltip />} />
-            <Area type="monotone" dataKey="upper" name="Faixa superior do ensemble" stroke="transparent" fill="var(--accent)" fillOpacity={0.1} connectNulls />
-            <Area type="monotone" dataKey="lower" name="Faixa inferior do ensemble" stroke="transparent" fill="var(--background)" fillOpacity={1} connectNulls />
-            <Line type="monotone" dataKey="historical" name="Produção real" stroke="var(--primary)" strokeWidth={4} dot={{ r: 5, fill: 'var(--card)', strokeWidth: 2 }} connectNulls animationDuration={1500} />
-            <Line type="monotone" dataKey="projected" name="Predição" stroke="var(--accent)" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 4, fill: 'var(--accent)', strokeWidth: 0 }} connectNulls animationDuration={1500} />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </CardContent>
-    </Card>
-  );
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="min-h-0 w-full flex-1"
+          role="img"
+          aria-label={ariaLabel}
+          preserveAspectRatio="xMidYMid meet"
+        >
+          <YAxis
+            ticks={ticks}
+            format={formatTick}
+            y={y}
+            left={left}
+            right={right}
+            title="Produção (mil t)"
+          />
+          {bandPoints.length > 2 && (
+            <polygon
+              points={bandPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
+              fill="var(--accent)"
+              fill-opacity="0.16"
+              stroke="none"
+            >
+              <title>Faixa entre os limites inferior e superior do ensemble</title>
+            </polygon>
+          )}
+          <path
+            d={linePath(realPoints)}
+            fill="none"
+            stroke="var(--primary)"
+            stroke-width="3"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+          {predictions.length > 0 && (
+            <path
+              d={linePath(projectedPoints)}
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="2.5"
+              stroke-dasharray="6 5"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          )}
+          {annual.map((d) => (
+            <circle
+              key={d.year}
+              cx={x(d.year)}
+              cy={y(d.production)}
+              r="3.5"
+              fill="var(--card)"
+              stroke="var(--primary)"
+              stroke-width="2"
+            >
+              <title>{`Real em ${d.year}: ${formatNumberPtBr(d.production)} mil t`}</title>
+            </circle>
+          ))}
+          <text
+            x={x(lastReal.year)}
+            y={y(lastReal.production) - 10}
+            text-anchor="middle"
+            font-size="11"
+            font-weight="700"
+            fill="var(--foreground)"
+          >
+            {formatNumberPtBr(lastReal.production)}
+          </text>
+          {predictions.map((prediction, index) => {
+            const previousValue =
+              index === 0 ? lastReal.production : predictions[index - 1].predictedValue
+            const variation =
+              previousValue > 0
+                ? ((prediction.predictedValue - previousValue) / previousValue) * 100
+                : 0
+            const anchor =
+              index === predictions.length - 1 && predictions.length > 1 ? 'end' : 'middle'
+            return (
+              <g key={prediction.targetYear}>
+                <circle
+                  cx={x(prediction.targetYear)}
+                  cy={y(prediction.predictedValue)}
+                  r="4"
+                  fill="var(--accent)"
+                  stroke="var(--card)"
+                  stroke-width="1.5"
+                >
+                  <title>
+                    {`Predição para ${prediction.targetYear}: ${formatNumberPtBr(prediction.predictedValue)} mil t ` +
+                      `(faixa ${formatNumberPtBr(prediction.lowerBound)} a ${formatNumberPtBr(prediction.upperBound)} mil t, ` +
+                      `${variationText(variation)} contra o ano anterior)`}
+                  </title>
+                </circle>
+                <text
+                  x={x(prediction.targetYear)}
+                  y={y(prediction.predictedValue) - 10}
+                  text-anchor={anchor}
+                  font-size="11"
+                  fill="var(--foreground)"
+                >
+                  <tspan font-weight="700">{formatNumberPtBr(prediction.predictedValue)}</tspan>
+                  <tspan dx="5" font-weight="700" fill={toneColor(variation)}>
+                    {variationText(variation)}
+                  </tspan>
+                </text>
+              </g>
+            )
+          })}
+          <XYearAxis years={pickYearTicks(years)} x={x} baseY={baseY} />
+        </svg>
+      </div>
+    </ChartShell>
+  )
 }

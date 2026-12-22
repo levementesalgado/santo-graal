@@ -27,6 +27,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install data dependencies
+        run: python3 -m pip install -r requirements-data.txt
+
       - name: Test pipeline
         run: python3 -m unittest discover -s tests -v
 

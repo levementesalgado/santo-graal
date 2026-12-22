@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import type { ComponentType, ComponentChildren } from 'preact';
+import { useState, useEffect, useRef } from 'preact/hooks';
+import { NavLink, useLocation } from '@/lib/router';
+import { motion, AnimatePresence } from '@/lib/motion';
 import {
   LayoutDashboard, BarChart3, Map, BrainCircuit, Database,
   Menu, X, Cpu, Terminal, Layers
-} from 'lucide-react';
+} from 'lucide-preact';
 import { ROUTE_PATHS } from '@/lib/index';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { useConabSnapshot } from '@/hooks/useConabData';
 interface NavItem {
   path: string;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -25,7 +26,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 interface LayoutProps {
-  children: React.ReactNode;
+  children: ComponentChildren;
 }
 
 export function Layout({ children }: LayoutProps) {
