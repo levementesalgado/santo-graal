@@ -99,9 +99,20 @@ export interface ForecastDiagnostics {
   backtest: BacktestDiagnostics | null
 }
 
+export interface ModelPrediction {
+  model: ForecastModelId
+  label: string
+  /** Peso final do modelo no ensemble, fração somando 1. */
+  weight: number
+  /** Previsão individual deste modelo, na unidade da série (mil t). */
+  value: number
+}
+
 export interface MLPrediction {
   targetYear: number
   predictedValue: number
+  /** Previsões individuais que compõem o ensemble neste horizonte. */
+  modelPredictions: ModelPrediction[]
   lowerBound: number
   upperBound: number
   /** Variação percentual frente ao ano anterior (observado ou previsto). */
@@ -511,6 +522,12 @@ export function forecastSeries(
     predictions.push({
       targetYear: baseYear + h,
       predictedValue,
+      modelPredictions: CANDIDATES.map(candidate => ({
+        model: candidate.id,
+        label: candidate.label,
+        weight: finalWeights[candidate.id],
+        value: perModel[candidate.id],
+      })),
       // O intervalo pode nascer deslocado se o backtest foi enviesado;
       // alargar até conter a previsão pontual só aumenta a cobertura.
       lowerBound: Math.max(0, Math.min(predictedValue, predictedValue * (1 + lowerQ))),

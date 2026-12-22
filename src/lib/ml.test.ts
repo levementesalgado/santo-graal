@@ -100,6 +100,20 @@ describe('forecastSeries', () => {
     expect(diagnostics.chosenModel?.model).toBe(diagnostics.models[0].model)
     expect(predictions[0].diagnostics).toBe(diagnostics)
     expect(predictions[0].models.join(' ')).toContain('naive')
+    predictions.forEach(prediction => {
+      expect(prediction.modelPredictions.map(m => m.model)).toEqual([
+        'naive',
+        'mean3',
+        'drift',
+        'holt',
+        'log-linear',
+      ])
+      expect(prediction.modelPredictions.reduce((s, m) => s + m.weight, 0)).toBeCloseTo(1, 6)
+      expect(
+        prediction.modelPredictions.reduce((s, m) => s + m.weight * m.value, 0),
+      ).toBeCloseTo(prediction.predictedValue, 6)
+      expect(prediction.modelPredictions[0].value).toBe(trending[trending.length - 1])
+    })
   })
 
   it('intervalo cobre aproximadamente o nominal em série sintética', () => {

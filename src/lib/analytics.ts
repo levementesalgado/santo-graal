@@ -152,6 +152,7 @@ export const runPredictiveModelDetailed = (
     predictions: predictions.map(pred => ({
       targetYear: pred.targetYear,
       predictedValue: pred.predictedValue,
+      modelPredictions: pred.modelPredictions,
       lowerBound: pred.lowerBound,
       upperBound: pred.upperBound,
       growthRate: pred.growthRate,
