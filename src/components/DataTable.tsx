@@ -51,7 +51,7 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
   const [search, setSearch] = useState("");
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const rowsPerPage = 10;
+  const [rowsPerPage, setRowsPerPage] = useState(25);
 
   const handleSort = (key: string) => {
     setSortConfig(prev =>
@@ -111,7 +111,7 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
           <div className="relative w-full md:w-96 group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
             <Input placeholder="Pesquisar por UF, categoria, produto ou região..." value={search}
-              onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
+              onInput={(e) => { setSearch((e.target as HTMLInputElement).value); setCurrentPage(1); }}
               className="pl-10 bg-card border-border rounded-xl focus-visible:ring-primary/20" />
           </div>
         )}
@@ -122,8 +122,8 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
         )}
       </div>
 
-      <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-sm">
-        <Table>
+      <div className="overflow-x-auto border border-border rounded-2xl bg-card shadow-sm">
+        <Table className="min-w-[780px]">
           <TableHeader className="bg-muted/50">
             <TableRow className="hover:bg-transparent border-border">
               {columns.map(col => (
@@ -139,7 +139,7 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
                 <motion.tr key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }}
                   className="group border-border hover:bg-muted/30 transition-colors">
                   {columns.map(col => (
-                    <TableCell key={`${item.id}-${col}`} className="py-4 font-mono text-sm">
+                    <TableCell key={`${item.id}-${col}`} className="whitespace-nowrap py-3 font-mono text-sm">
                       {renderCellContent(col, item[col as keyof ConabRecord])}
                     </TableCell>
                   ))}
@@ -152,14 +152,25 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
 
       <div className="flex items-center justify-between px-2">
         <p className="text-sm text-muted-foreground">
-          Mostrando <span className="font-semibold text-foreground">{paginatedData.length}</span> de <span className="font-semibold text-foreground">{filteredData.length}</span> registros
+          {filteredData.length === 0
+            ? 'Nenhum registro encontrado'
+            : `Mostrando ${(currentPage - 1) * rowsPerPage + 1} a ${(currentPage - 1) * rowsPerPage + paginatedData.length} de ${filteredData.length.toLocaleString('pt-BR')} registros`}
         </p>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="rounded-lg">Anterior</Button>
-          <div className="flex items-center gap-1 px-2">
-            <span className="text-sm font-medium">{currentPage}</span>
-            <span className="text-sm text-muted-foreground">/ {totalPages || 1}</span>
-          </div>
+          <label className="flex items-center gap-1 px-2 text-sm text-muted-foreground">
+            Página
+            <select aria-label="Página da tabela" value={Math.min(currentPage, totalPages || 1)} onChange={(e) => setCurrentPage(Number((e.target as HTMLSelectElement).value))} className="h-8 rounded-md border border-border bg-background px-2 text-foreground">
+              {Array.from({ length: totalPages || 1 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+            </select>
+            de {totalPages || 1}
+          </label>
+          <label className="flex items-center gap-1 text-sm text-muted-foreground">
+            Linhas
+            <select aria-label="Linhas por página" value={rowsPerPage} onChange={(e) => { setRowsPerPage(Number((e.target as HTMLSelectElement).value)); setCurrentPage(1); }} className="h-8 rounded-md border border-border bg-background px-2 text-foreground">
+              {[10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
           <Button variant="outline" size="sm" disabled={currentPage >= totalPages} onClick={() => setCurrentPage(p => p + 1)} className="rounded-lg">Próximo</Button>
         </div>
       </div>
@@ -171,9 +182,10 @@ interface MetricsTableProps {
   data: ConabRecord[];
   year?: number;
   crop?: string;
+  region?: string;
 }
 
-export function MetricsTable({ data, year, crop }: MetricsTableProps) {
+export function MetricsTable({ data, year, crop, region }: MetricsTableProps) {
   const selectedYear = year ?? referenceYear(data);
   const metrics = useMemo(
     () => calculateEfficiencyMatrix(data, selectedYear, crop),
@@ -182,7 +194,8 @@ export function MetricsTable({ data, year, crop }: MetricsTableProps) {
 
   return (
     <div className="min-w-0 max-w-full overflow-x-auto border border-border rounded-2xl bg-card">
-      <Table className="min-w-[640px]">
+      <Table className="min-w-[760px]">
+        <caption className="sr-only">UFs do recorte{region && region !== 'TODAS' ? ` da região ${region}` : ' nacional'} em {selectedYear}. A variação é da produtividade ponderada.</caption>
         <TableHeader>
           <TableRow className="border-border">
             <TableHead>Posição</TableHead>
@@ -190,7 +203,7 @@ export function MetricsTable({ data, year, crop }: MetricsTableProps) {
             <TableHead>Produção em {selectedYear}</TableHead>
             <TableHead>Área em {selectedYear}</TableHead>
             <TableHead>Produtividade ponderada</TableHead>
-            <TableHead>Variação vs. {selectedYear - 1}</TableHead>
+            <TableHead>Variação da produtividade vs. {selectedYear - 1}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -198,9 +211,9 @@ export function MetricsTable({ data, year, crop }: MetricsTableProps) {
             <TableRow key={m.state} className="border-border">
               <TableCell className="font-mono">#{m.rank}</TableCell>
               <TableCell className="font-bold">{m.state}</TableCell>
-              <TableCell className="font-mono">{m.totalProduction.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil t</TableCell>
-              <TableCell className="font-mono">{m.totalArea.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil ha</TableCell>
-              <TableCell className="font-mono">{m.avgProductivity.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg/ha</TableCell>
+              <TableCell className="whitespace-nowrap font-mono">{m.totalProduction.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil t</TableCell>
+              <TableCell className="whitespace-nowrap font-mono">{m.totalArea.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil ha</TableCell>
+              <TableCell className="whitespace-nowrap font-mono">{m.avgProductivity.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg/ha</TableCell>
               <TableCell>
                 {m.productivityChange === null ? (
                   <Badge variant="outline">Sem ano anterior</Badge>

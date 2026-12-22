@@ -80,11 +80,11 @@ const Dashboard = () => {
       {!isLoading && (
         <>
           <section className="sticky top-[57px] z-20">
-            <FilterPanel availableYears={availableYears} availableStates={availableStates} availableProducts={snapshot?.products ?? []} availableCrops={availableCrops} onFilterChange={setFilters} resultCount={hasFilters ? filteredData.length : allData.length} value={filters} />
+            <FilterPanel availableYears={availableYears} availableStates={availableStates} availableProducts={snapshot?.products ?? []} availableCrops={availableCrops} onFilterChange={setFilters} resultCount={hasFilters ? filteredData.length : allData.length} resultNote={hasFilters && filteredData.length !== stats.recordCount ? `${stats.recordCount.toLocaleString('pt-BR')} entram nos totais; formas derivadas do algodão ficam fora para não duplicar` : undefined} value={filters} />
           </section>
 
           <section className="kpi-grid" aria-label="Indicadores do recorte">
-            <MetricsCard metric={`Produção em ${periodLabel}`} value={stats.production} unit="mil toneladas" subtitle={`${stats.recordCount} registros, ${stats.cropCount} cultura(s), ${stats.stateCount} UF(s)`} />
+            <MetricsCard metric={`Produção em ${periodLabel}`} value={stats.production} unit="mil t" subtitle={`${stats.recordCount} registros, ${stats.cropCount} cultura(s), ${stats.stateCount} UF(s)`} />
             <MetricsCard metric="Produtividade Ponderada" value={stats.productivity} unit="kg/ha" subtitle="Produção dividida pela área do recorte" />
             <MetricsCard metric={`Área em ${periodLabel}`} value={stats.area} unit="mil ha" subtitle="Soma das áreas informadas no recorte" />
             <MetricsCard metric="Estado Líder" value={stats.leaderProduction} subtitle={`Maior produção no recorte: ${stats.leaderState}`} unit="mil t" />
@@ -99,12 +99,12 @@ const Dashboard = () => {
                     Detalhar <ChevronRight size={14} />
                   </Link>
                 </div>
-                <div className="h-[360px] w-full"><TimeSeriesChart data={hasFilters ? filteredData : allData} selectedYear={filters.years.length === 1 ? filters.years[0] : undefined} /></div>
+                <div className="w-full min-w-0"><TimeSeriesChart data={hasFilters ? filteredData : allData} selectedYear={filters.years.length === 1 ? filters.years[0] : undefined} /></div>
               </section>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <section className="min-w-0">
-                  <div className="h-[320px]"><RegionalBarChart data={activeData} selectedYear={filters.years.length === 1 ? filters.years[0] : refYear} /></div>
+                  <div className="w-full min-w-0"><RegionalBarChart data={activeData} selectedYear={filters.years.length === 1 ? filters.years[0] : refYear} /></div>
                 </section>
                 <section className="panel flex flex-col">
                   <div className="flex items-center gap-2 mb-4"><Target className="text-accent" /><h3 className="text-lg font-bold">Leitura rápida</h3></div>

@@ -130,7 +130,7 @@ export default function Predictions() {
           <MetricsCard
             metric={`Produção Estimada ${firstPrediction?.targetYear ?? "sem série"}`}
             value={firstPrediction?.predictedValue || 0}
-            unit="mil toneladas"
+            unit="mil t"
             trend={firstPrediction ? variationTone(firstPrediction.growthRate, 2) : 'stable'}
             subtitle={`Variação do próximo ano: ${firstPrediction ? formatPercentPtBr(firstPrediction.growthRate, 2, { signed: true }) : '0,00%'} vs. ${lastObservedYear}`}
           />
@@ -160,7 +160,7 @@ export default function Predictions() {
           <MetricsCard
             metric="Anomalias"
             value={anomalies.length}
-            unit="eventos"
+            unit={anomalies.length === 1 ? "evento" : "eventos"}
             trend={anomalies.length > 2 ? 'up' : 'stable'}
             subtitle="Fora do IQR dos resíduos da tendência"
           />
@@ -189,7 +189,7 @@ export default function Predictions() {
               Predição
             </span>
           </div>
-          <div className="h-[380px] flex-1">
+          <div className="w-full min-w-0">
             <PredictionChart data={sortedData} selectedState={selectedState} horizon={horizon} showPredictions={true} />
           </div>
         </motion.div>
@@ -220,7 +220,7 @@ export default function Predictions() {
           <InsightCard
             title="Análise de Cenários"
             description={`O card acima mostra a variação prevista para ${firstPrediction?.targetYear ?? 'o próximo ano'} frente a ${lastObservedYear}. Separadamente, o CAGR histórico da série é ${formatPercentPtBr(trends.cagr, 2, { signed: true })} ao ano, classificado como tendência ${trends.trendDirection.toLowerCase()} no longo prazo. Os dois sinais podem diferir. Volatilidade histórica: ${formatPercentPtBr(trends.volatility, 1)}.`}
-            technicalNote="Sem validação fora da amostra nesta página. Trate como cenário, não promessa."
+            technicalNote="Erro medido em backtest de origem móvel. Trate como cenário, não promessa."
             icon={Info}
           />
 
@@ -244,7 +244,7 @@ export default function Predictions() {
           recommendations={[
             `A série usa ${trends.observations} observações anuais de ${effectiveCrop} em ${selectedState}, até ${lastObservedYear}.`,
             `CAGR histórico da série: ${formatPercentPtBr(trends.cagr, 2, { signed: true })} ao ano. Ele resume o longo prazo e não é a variação prevista para o próximo ano.`,
-            'A faixa exibida vem da dispersão entre modelos do ensemble e do R². Não é intervalo de confiança de 95%.',
+            'A faixa nominal de 80% vem dos quantis dos resíduos do backtest, com cobertura medida reportada no método.',
             'Clima, preço, área plantada e política agrícola não entram no snapshot nem no modelo.'
           ]}
         />

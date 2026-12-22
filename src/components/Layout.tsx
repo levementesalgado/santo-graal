@@ -54,7 +54,7 @@ export function Layout({ children }: LayoutProps) {
             <Cpu className="text-primary-foreground w-6 h-6" />
           </div>
           <div className="flex flex-col">
-            <span className="font-bold text-sidebar-foreground leading-tight tracking-tight text-lg">AgroPrecision</span>
+            <span className="font-bold text-sidebar-foreground leading-tight text-lg">AgroPrecision</span>
             <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Snapshot CONAB em SQLite</span>
           </div>
         </div>
@@ -75,14 +75,14 @@ export function Layout({ children }: LayoutProps) {
         </nav>
 
         <div className="p-4 mt-auto border-t border-sidebar-border">
-          <div className="bg-muted/50 rounded-2xl p-4">
-            <div className="flex items-center gap-3 mb-3">
+          <div className="bg-muted/50 rounded-2xl p-3">
+            <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center">
                 <Layers className="w-4 h-4 text-secondary-foreground" />
               </div>
               <div className="flex flex-col">
                 <span className="text-xs font-semibold">Snapshot publicado</span>
-                <span className="text-[10px] text-primary">
+                <span className="whitespace-nowrap text-[10px] text-primary">
                   {snapshot ? `${snapshot.records.length.toLocaleString('pt-BR')} registros` : 'Carregando dados'}
                 </span>
               </div>
@@ -119,7 +119,7 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-primary" />
-                <span className="font-mono text-xs font-medium tracking-tight">SANTO_GRAAL_SNAPSHOT_SQLITE</span>
+                <span className="font-mono text-xs font-medium">SANTO_GRAAL_SNAPSHOT_SQLITE</span>
               </div>
               <p className="text-xs text-muted-foreground max-w-sm">
                 Dados oficiais da CONAB em snapshot SQLite.
