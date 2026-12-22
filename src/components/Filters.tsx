@@ -57,15 +57,15 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
     <div className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:bg-muted">
+          className="flex min-h-11 min-w-0 basis-full cursor-pointer sm:basis-auto sm:flex-1 items-center gap-2 rounded-xl px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:bg-muted">
           <Filter className="h-4 w-4 shrink-0 text-primary" />
-          <span className="text-sm font-semibold">Filtros</span>
-          <span className="truncate text-xs text-muted-foreground">
+          <span className="shrink-0 text-sm font-semibold">Filtros</span>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {activeCount > 0 ? `${activeCount} seleção(ões) ativa(s)` : 'Todos os produtos, anos e UFs'}
           </span>
           <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
         </button>
-        {resultCount !== undefined && <span className="numeric text-xs text-muted-foreground">{`${resultCount.toLocaleString('pt-BR')} registros no recorte${resultNote ? ` (${resultNote})` : ''}`}</span>}
+        {resultCount !== undefined && <span className="numeric min-w-0 flex-1 text-xs text-muted-foreground sm:flex-none">{`${resultCount.toLocaleString('pt-BR')} registros no recorte${resultNote ? ` (${resultNote})` : ''}`}</span>}
         <Button variant="outline" size="sm" onClick={resetFilters} className="px-3.5 text-xs text-muted-foreground hover:text-foreground">
           Resetar
         </Button>
