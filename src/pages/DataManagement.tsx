@@ -320,7 +320,7 @@ export default function DataManagement() {
               <p className="text-xs text-muted-foreground">
                 A atualização roda em GitHub Actions. Se a CONAB falhar, o último snapshot bom continua publicado.
               </p>
-              <Button variant="outline" className="w-full text-xs h-8" onClick={handleReload}>
+              <Button variant="outline" className="w-full text-xs" onClick={handleReload}>
                 Recarregar arquivo publicado
               </Button>
             </CardContent>
