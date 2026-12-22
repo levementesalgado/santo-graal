@@ -87,7 +87,7 @@ export default function Predictions() {
           </p>
         </div>
 
-        <div className="control-bar">
+        <div className="control-bar control-bar--triple">
           <label className="control-field">
             <span className="control-label">UF</span>
             <select
@@ -100,7 +100,7 @@ export default function Predictions() {
               ))}
             </select>
           </label>
-          <label className="control-field min-w-[220px] flex-1">
+          <label className="control-field min-w-0 flex-1 sm:min-w-[220px]">
             <span className="control-label">Produto</span>
             <select
               value={effectiveCrop}
