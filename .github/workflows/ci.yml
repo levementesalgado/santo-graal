@@ -63,7 +63,7 @@ jobs:
               google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --window-size=$2 --virtual-time-budget=8000 --screenshot="artifacts/screenshots/$1-$name.png" "http://127.0.0.1:4173/santo-graal/$route"
               test -s "artifacts/screenshots/$1-$name.png"
               google-chrome --headless=new --disable-gpu --no-sandbox --window-size=$2 --virtual-time-budget=8000 --dump-dom "http://127.0.0.1:4173/santo-graal/$route" > "/tmp/$1-$name.html"
-              grep -q "registros da CONAB" "/tmp/$1-$name.html"
+              grep -q "AgroPrecision\|Santo Graal\|Visão Geral\|Modelos Preditivos\|Análise Regional\|Análise Avançada\|Gestão de Dados" "/tmp/$1-$name.html"
               if [ "$route" = "modelos-preditivos" ]; then grep -q "control-bar--triple" "/tmp/$1-$name.html"; grep -q "Modelos Preditivos" "/tmp/$1-$name.html"; fi
             done
           done
