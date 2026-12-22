@@ -150,7 +150,7 @@ export default function Regional() {
         <div className="xl:col-span-2 space-y-8">
           <Tabs defaultValue="comparison" className="w-full">
             <div className="flex items-center justify-between mb-4">
-              <TabsList className="bg-muted/50 p-1">
+              <TabsList className="max-w-full overflow-x-auto bg-muted/50 p-1">
                 <TabsTrigger value="comparison" className="gap-2">
                   <BarChart3 className="w-4 h-4" /> Comparação Regional
                 </TabsTrigger>
@@ -301,7 +301,7 @@ export default function Regional() {
           </div>
         </div>
 
-        <div className="h-[450px] w-full bg-card/50 rounded-xl">
+        <div className="h-[450px] w-full min-w-0 max-w-full overflow-hidden bg-card/50 rounded-xl">
           <EfficiencyHeatmap data={allData} />
         </div>
       </Card>

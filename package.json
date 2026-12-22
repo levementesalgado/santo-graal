@@ -5,15 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "VITE_ENABLE_ROUTE_MESSAGING=true vite",
-    "build": "vite build",
+    "build": "vite build && cp dist/index.html dist/404.html",
     "build:dev": "VITE_ENABLE_ROUTE_MESSAGING=true vite build --mode development --sourcemap",
     "build:map": "VITE_ENABLE_ROUTE_MESSAGING=true vite build --sourcemap",
     "lint": "eslint .",
     "preview": "vite preview",
     "preview:dev": "npm run build:dev && npm run preview",
-    "test:edge-functions": "cd supabase/edge_function && deno task test",
     "test": "vitest run",
-    "test:parser": "vitest run src/lib/conabParser.test.ts"
+    "test:parser": "vitest run src/lib/conabParser.test.ts",
+    "data:collect": "python3 scripts/conab_pipeline.py",
+    "data:check": "python3 scripts/conab_pipeline.py --check",
+    "test:pipeline": "python3 -m unittest discover -s tests -v"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -44,7 +46,6 @@
     "@radix-ui/react-toggle": "^1.1.0",
     "@radix-ui/react-toggle-group": "^1.1.0",
     "@radix-ui/react-tooltip": "^1.1.4",
-    "@supabase/supabase-js": "^2.55.0",
     "@tanstack/react-query": "^5.56.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -78,6 +79,8 @@
     "@eslint/js": "^9.9.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
     "@typescript-eslint/parser": "^8.46.3",
     "@vitejs/plugin-react": "^4.7.0",
     "eslint": "^9.9.0",

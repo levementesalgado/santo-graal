@@ -10,7 +10,7 @@ import { springPresets } from "@/lib/motion";
 
 const COLUMN_LABELS: Record<string, string> = {
   year: "Safra", state: "UF", region: "Região", crop: "Cultura",
-  production: "Produção (Mil Sacas)", productivity: "Produtividade (kg/ha)",
+  production: "Produção (mil t)", productivity: "Produtividade (kg/ha)",
   area: "Área (Mil ha)", timestamp: "Sincronização"
 };
 
@@ -184,8 +184,8 @@ export function MetricsTable({ data }: MetricsTableProps) {
   }, [data]);
 
   return (
-    <div className="border border-border rounded-2xl bg-card overflow-hidden">
-      <Table>
+    <div className="min-w-0 max-w-full overflow-x-auto border border-border rounded-2xl bg-card">
+      <Table className="min-w-[420px]">
         <TableHeader>
           <TableRow className="border-border">
             <TableHead>Estado</TableHead>
@@ -198,7 +198,7 @@ export function MetricsTable({ data }: MetricsTableProps) {
           {metrics.map(m => (
             <TableRow key={m.state} className="border-border">
               <TableCell className="font-bold">{m.state}</TableCell>
-              <TableCell className="font-mono">{m.avgProd.toFixed(2)} Mil Sacas</TableCell>
+              <TableCell className="font-mono">{m.avgProd.toFixed(2)} mil t</TableCell>
               <TableCell className="font-mono">{m.avgYield.toFixed(2)} kg/ha</TableCell>
               <TableCell>
                 {m.trend === 'up'

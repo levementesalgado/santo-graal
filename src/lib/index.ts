@@ -10,7 +10,7 @@ export const ROUTE_PATHS: Record<string, string> = {
 
 export const calculateProductivity = (production: number, area: number): number => {
   if (area === 0) return 0
-  return (production * 60) / area
+  return (production / area) * 1000
 }
 
 export const predictTrends = (historicalData: number[], periods: number = 1, baseYear: number = new Date().getFullYear()): Prediction[] => {

@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ROUTE_PATHS } from "@/lib/index";
+import { appBasename } from "@/lib/base";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Analytics = lazy(() => import("@/pages/Analytics"));
@@ -29,7 +30,7 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner position="top-right" closeButton richColors />
-        <BrowserRouter>
+        <BrowserRouter basename={appBasename() || undefined}>
           <Layout>
             <ErrorBoundary>
               <Suspense fallback={

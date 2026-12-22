@@ -140,7 +140,7 @@ export function Layout({ children }: LayoutProps) {
               </div>
               <p className="text-xs text-muted-foreground max-w-sm">
                 Plataforma avançada de análise preditiva agrícola baseada nos dados consolidados da CONAB.
-                Processamento estatístico em tempo real via R Engine & SQL Hybrid Layer.
+                Análise estatística sobre snapshot SQLite da CONAB.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-8 text-xs font-mono">

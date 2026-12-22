@@ -1,159 +1,77 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CROPS,
-  parseCafeFormat,
-  parseConabCrop,
-  parseConabTxt,
-  parseGraosFormat,
-} from './conabParser'
+import { CROPS, parseCafeFormat, parseConabCrop, parseGraosFormat } from './conabParser'
 
 const now = new Date('2026-12-21T23:30:00.000Z')
+const header =
+  'ano_agricola;dsc_safra_previsao;uf;produto;id_produto;area_plantada_mil_ha;producao_mil_t;produtividade_mil_ha_mil_t'
 const cafe = CROPS.find(crop => crop.id === 'cafe')!
 const soja = CROPS.find(crop => crop.id === 'soja')!
-const feijao = CROPS.find(crop => crop.id === 'feijao')!
+const milho = CROPS.find(crop => crop.id === 'milho')!
 
 describe('parser CONAB de café', () => {
-  it('converte área e produção, resolve produto e região', () => {
+  it('usa o esquema real e normaliza para mil toneladas e kg/ha', () => {
     const raw = [
-      'ano;mes;uf;produto;id_produto;area_ha;producao_t;produtividade_kg_ha',
-      '2026;1;mg;Café Arábica;7090;1100000;2040000;1850',
-      '2026;1;ES;Café Conillon;7498;294000;924000;3120',
-      '2026;1;RO;Café Arábica;7090;65000;187200;2880',
+      header,
+      '2026;UNICA;MG;CAFE;7498;1135926;34962.7;30.8',
+      '2026;UNICA;ES;CAFE;7090;269449;12131;45',
+      '2026;UNICA;RO;CAFE;7090;43155;2876.3;66.6',
+      '2026;UNICA;NI;CAFE;7498;2869;33.7;11.7',
     ].join('\n')
 
-    expect(parseCafeFormat(raw, cafe, { now })).toEqual([
-      {
-        id: 'conab-cafe-MG-2026-7090',
-        year: 2026,
-        state: 'MG',
-        region: 'SUDESTE',
-        crop: 'Café Arábica',
-        production: 34000,
-        productivity: 1850,
-        area: 1100,
-        timestamp: now.toISOString(),
-      },
-      {
-        id: 'conab-cafe-ES-2026-7498',
-        year: 2026,
-        state: 'ES',
-        region: 'SUDESTE',
-        crop: 'Café Conillon',
-        production: 15400,
-        productivity: 3120,
-        area: 294,
-        timestamp: now.toISOString(),
-      },
-      {
-        id: 'conab-cafe-RO-2026-7090',
-        year: 2026,
-        state: 'RO',
-        region: 'NORTE',
-        crop: 'Café Robusta',
-        production: 3120,
-        productivity: 2880,
-        area: 65,
-        timestamp: now.toISOString(),
-      },
-    ])
-  })
-
-  it('ignora cabeçalho, linhas curtas, NI e ano inválido', () => {
-    const raw = [
-      'ano;mes;uf;produto;id_produto;area_ha;producao_t;produtividade_kg_ha',
-      '',
-      '2026;1;NI;Café;7090;1000;600;1000',
-      'ano;1;MG;Café;7090;1000;600;1000',
-      '2026;1;MG',
-      '2026;1;SP;Café;9999;201000;351000;1760',
-    ].join('\r\n')
-
-    const records = parseConabTxt(raw, { now })
-
-    expect(records).toHaveLength(1)
-    expect(records[0]).toMatchObject({
-      id: 'conab-cafe-SP-2026-9999',
-      crop: 'Café',
-      production: 5850,
-      area: 201,
-      region: 'SUDESTE',
+    const records = parseCafeFormat(raw, cafe, { now })
+    expect(records).toHaveLength(3)
+    expect(records.find(record => record.state === 'MG')).toMatchObject({
+      crop: 'Café Arábica',
+      production: 2097.76,
+      productivity: 1848,
+      area: 1135.93,
+      season: '2026',
+      sourceId: 'cafe',
     })
+    expect(records.find(record => record.state === 'ES')?.crop).toBe('Café Conillon')
+    expect(records.find(record => record.state === 'RO')?.crop).toBe('Café Robusta')
   })
 
-  it('retorna lista vazia para entrada vazia ou só com cabeçalho', () => {
-    expect(parseConabTxt('', { now })).toEqual([])
-    expect(parseConabTxt('ano;mes;uf;produto;id;area;producao;produtividade', { now })).toEqual([])
+  it('falha com cabeçalho inesperado', () => {
+    expect(() => parseCafeFormat('foo;bar\n1;2', cafe, { now })).toThrow(
+      'Cabeçalho CONAB inesperado',
+    )
   })
 })
 
 describe('parser CONAB de grãos', () => {
-  it('aceita nome ou id da cultura e converte área para mil hectares', () => {
+  it('filtra por id do produto e converte produtividade para kg/ha', () => {
     const raw = [
-      'ano;uf;cultura;area_ha;producao_t;produtividade_kg_ha',
-      '2026;mt;Soja;1234567;4567890.6;3700',
-      '2026;PR;soja;500000;1750000;3500',
-      '2026;GO;Milho;100000;600000;6000',
+      header,
+      '2026/27;UNICA;MT;SOJA;4744;1000;3500;3.5',
+      '2026/27;UNICA;MT;MILHO;4742;100;600;6',
     ].join('\n')
 
     expect(parseGraosFormat(raw, soja, { now })).toEqual([
-      {
+      expect.objectContaining({
         id: 'conab-soja-MT-2026',
-        year: 2026,
-        state: 'MT',
-        region: 'CENTRO-OESTE',
         crop: 'Soja',
-        production: 4567891,
-        productivity: 3700,
-        area: 1234.57,
-        timestamp: now.toISOString(),
-      },
-      {
-        id: 'conab-soja-PR-2026',
-        year: 2026,
-        state: 'PR',
-        region: 'SUL',
-        crop: 'Soja',
-        production: 1750000,
+        production: 3500,
         productivity: 3500,
-        area: 500,
-        timestamp: now.toISOString(),
-      },
+        area: 1000,
+        season: '2026/27',
+        sourceId: 'graos',
+      }),
     ])
   })
 
-  it('ignora NI, cultura diferente, linha curta e ano inválido', () => {
+  it('soma safras do mesmo ano, UF e cultura', () => {
     const raw = [
-      '2026;NI;Soja;1000;3000;3000',
-      '2026;MT;Milho;1000;3000;3000',
-      '2026;MT;Soja',
-      'sem-ano;MT;Soja;1000;3000;3000',
-      '2026;BA;Soja;invalido;invalido;invalido',
+      header,
+      '2026/27;1A SAFRA;PR;MILHO;4742;100;600;6',
+      '2026/27;2A SAFRA;PR;MILHO;4742;50;200;4',
     ].join('\n')
 
-    expect(parseGraosFormat(raw, soja, { now })).toEqual([
-      {
-        id: 'conab-soja-BA-2026',
-        year: 2026,
-        state: 'BA',
-        region: 'NORDESTE',
-        crop: 'Soja',
-        production: 0,
-        productivity: 0,
-        area: 0,
-        timestamp: now.toISOString(),
-      },
-    ])
-  })
-
-  it('despacha pelo formato configurado da cultura', () => {
-    const raw = '2026;PR;feijao;250000;375000;1500'
-
-    expect(parseConabCrop(raw, feijao, { now })[0]).toMatchObject({
-      id: 'conab-feijao-PR-2026',
-      crop: 'Feijão',
-      region: 'SUL',
-      production: 375000,
-      area: 250,
+    expect(parseConabCrop(raw, milho, { now })[0]).toMatchObject({
+      id: 'conab-milho-PR-2026',
+      production: 800,
+      productivity: 5333.33,
+      area: 150,
     })
   })
 })

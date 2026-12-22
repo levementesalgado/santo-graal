@@ -1,0 +1,61 @@
+name: Atualizar dados CONAB
+
+on:
+  schedule:
+    # Segunda a sexta, 12:17 UTC. A CONAB não publica em tempo real.
+    - cron: '17 12 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conab-data-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test pipeline
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Collect CONAB into SQLite
+        run: python3 scripts/conab_pipeline.py
+
+      - name: Validate snapshot
+        run: python3 scripts/conab_pipeline.py --check
+
+      - name: Upload SQLite and JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: conab-sqlite-snapshot
+          path: |
+            data/conab.sqlite
+            public/data/conab.sqlite
+            public/data/conab-snapshot.json
+          retention-days: 30
+
+      - name: Commit only when data changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add data/conab.sqlite public/data/conab.sqlite public/data/conab-snapshot.json
+          if git diff --cached --quiet; then
+            echo "Snapshot CONAB sem mudança. Nenhum commit criado."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: atualiza snapshot SQLite da CONAB"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

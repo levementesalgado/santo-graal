@@ -8,49 +8,30 @@ export interface CropConfig {
   productIds?: Record<string, string>
 }
 
+const CAFE_URL =
+  'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaCafe.txt'
+const GRAOS_URL =
+  'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaGraos.txt'
+
 export const CROPS: CropConfig[] = [
   {
     id: 'cafe',
     name: 'Café',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaCafe.txt',
+    url: CAFE_URL,
     format: 'cafe',
-    productIds: { '7498': 'Café Conillon', '7090': 'Café Arábica' },
+    productIds: { '7498': 'Café Arábica', '7090': 'Café Conillon' },
   },
-  {
-    id: 'soja',
-    name: 'Soja',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaSoja.txt',
-    format: 'graos',
-  },
-  {
-    id: 'milho',
-    name: 'Milho',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaMilho.txt',
-    format: 'graos',
-  },
-  {
-    id: 'trigo',
-    name: 'Trigo',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaTrigo.txt',
-    format: 'graos',
-  },
-  {
-    id: 'arroz',
-    name: 'Arroz',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaArroz.txt',
-    format: 'graos',
-  },
-  {
-    id: 'feijao',
-    name: 'Feijão',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaFeijao.txt',
-    format: 'graos',
-  },
+  { id: 'soja', name: 'Soja', url: GRAOS_URL, format: 'graos', productIds: { '4744': 'Soja' } },
+  { id: 'milho', name: 'Milho', url: GRAOS_URL, format: 'graos', productIds: { '4742': 'Milho' } },
+  { id: 'trigo', name: 'Trigo', url: GRAOS_URL, format: 'graos', productIds: { '4747': 'Trigo' } },
+  { id: 'arroz', name: 'Arroz', url: GRAOS_URL, format: 'graos', productIds: { '4684': 'Arroz' } },
+  { id: 'feijao', name: 'Feijão', url: GRAOS_URL, format: 'graos', productIds: { '8380': 'Feijão' } },
   {
     id: 'algodao',
-    name: 'Algodão',
-    url: 'https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaAlgodao.txt',
+    name: 'Algodão em pluma',
+    url: GRAOS_URL,
     format: 'graos',
+    productIds: { '4586': 'Algodão em pluma' },
   },
 ]
 
@@ -65,9 +46,58 @@ const REGION_MAP: Record<string, string> = {
 }
 
 const ROBUSTA_STATES = new Set(['RO', 'AM', 'PA'])
+const EXPECTED_HEADER = [
+  'ano_agricola', 'dsc_safra_previsao', 'uf', 'produto', 'id_produto',
+  'area_plantada_mil_ha', 'producao_mil_t', 'produtividade_mil_ha_mil_t',
+]
 
 export interface ParseConabOptions {
   now?: Date
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100
+
+function parseNumber(value: string): number {
+  const normalized = value.trim().replace(/\s/g, '')
+  if (!normalized || normalized === '-' || normalized === '#NUM!') return 0
+  const parsed = Number(
+    normalized.includes(',') && !normalized.includes('.')
+      ? normalized.replace(',', '.')
+      : normalized,
+  )
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function parseRows(raw: string): string[][] {
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  if (lines.length === 0) return []
+  const header = lines[0].split(';').map(col => col.trim())
+  if (EXPECTED_HEADER.some((name, index) => header[index] !== name)) {
+    throw new Error(`Cabeçalho CONAB inesperado: ${header.slice(0, 8).join(';')}`)
+  }
+  return lines.slice(1).map(line => line.split(';').map(col => col.trim()))
+}
+
+function aggregate(records: ConabRecord[]): ConabRecord[] {
+  const grouped = new Map<string, ConabRecord>()
+  for (const record of records) {
+    const old = grouped.get(record.id)
+    if (!old) {
+      grouped.set(record.id, { ...record })
+      continue
+    }
+    const totalArea = old.area + record.area
+    if (totalArea > 0) {
+      old.productivity = round2(
+        (old.productivity * old.area + record.productivity * record.area) / totalArea,
+      )
+    }
+    old.production = round2(old.production + record.production)
+    old.area = round2(totalArea)
+  }
+  return [...grouped.values()].sort(
+    (a, b) => a.year - b.year || a.state.localeCompare(b.state) || a.crop.localeCompare(b.crop),
+  )
 }
 
 export function parseCafeFormat(
@@ -75,46 +105,39 @@ export function parseCafeFormat(
   crop: CropConfig,
   options: ParseConabOptions = {},
 ): ConabRecord[] {
-  const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0)
-  const dataLines = lines.slice(1)
-  const records: ConabRecord[] = []
   const timestamp = (options.now ?? new Date()).toISOString()
+  const records: ConabRecord[] = []
 
-  dataLines.forEach(line => {
-    const cols = line.split(';').map(c => c.trim())
-    if (cols.length < 8) return
+  for (const cols of parseRows(raw)) {
+    if (cols.length < 8) continue
+    const [season, , ufRaw, , productId] = cols
+    const year = Number(season.slice(0, 4))
+    const uf = ufRaw.toUpperCase()
+    const cropName = crop.productIds?.[productId]
+    if (!Number.isInteger(year) || !REGION_MAP[uf] || !cropName) continue
 
-    const year = parseInt(cols[0])
-    const uf = cols[2].toUpperCase()
-    const idProduto = cols[4]
-    const areaHa = parseFloat(cols[5]) || 0
-    const producaoT = parseFloat(cols[6]) || 0
-    const produtividade = parseFloat(cols[7]) || 0
-
-    if (!year || isNaN(year) || !uf || uf === 'NI') return
-
-    const areaMilHa = areaHa / 1000
-    const producaoMilSacas = producaoT / 60
-
-    let cropName = crop.productIds?.[idProduto] ?? 'Café'
-    if (ROBUSTA_STATES.has(uf) && idProduto === '7090') {
-      cropName = 'Café Robusta'
-    }
+    // Apesar dos nomes das colunas, o arquivo de café traz hectares,
+    // mil toneladas de 60 kg e sacas por hectare.
+    const areaHa = parseNumber(cols[5])
+    const productionMilSacas = parseNumber(cols[6])
+    const productivitySacasHa = parseNumber(cols[7])
+    if (areaHa <= 0 && productionMilSacas <= 0) continue
 
     records.push({
-      id: `conab-${crop.id}-${uf}-${year}-${idProduto}`,
+      id: `conab-cafe-${uf}-${year}-${productId}`,
       year,
+      season,
       state: uf,
-      region: REGION_MAP[uf] ?? 'SUDESTE',
-      crop: cropName,
-      production: Math.round(producaoMilSacas * 100) / 100,
-      productivity: produtividade,
-      area: Math.round(areaMilHa * 100) / 100,
+      region: REGION_MAP[uf],
+      crop: productId === '7090' && ROBUSTA_STATES.has(uf) ? 'Café Robusta' : cropName,
+      production: round2(productionMilSacas * 0.06),
+      productivity: round2(productivitySacasHa * 60),
+      area: round2(areaHa / 1000),
       timestamp,
+      sourceId: 'cafe',
     })
-  })
-
-  return records
+  }
+  return aggregate(records)
 }
 
 export function parseGraosFormat(
@@ -122,40 +145,37 @@ export function parseGraosFormat(
   crop: CropConfig,
   options: ParseConabOptions = {},
 ): ConabRecord[] {
-  const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0)
-  const records: ConabRecord[] = []
   const timestamp = (options.now ?? new Date()).toISOString()
+  const records: ConabRecord[] = []
 
-  lines.forEach(line => {
-    const cols = line.split(';').map(c => c.trim())
-    if (cols.length < 6) return
+  for (const cols of parseRows(raw)) {
+    if (cols.length < 8) continue
+    const [season, , ufRaw, , productId] = cols
+    const year = Number(season.slice(0, 4))
+    const uf = ufRaw.toUpperCase()
+    const cropName = crop.productIds?.[productId]
+    if (!Number.isInteger(year) || !REGION_MAP[uf] || !cropName) continue
 
-    const year = parseInt(cols[0])
-    const uf = cols[1]?.toUpperCase()
-    const culturaRaw = cols[2]?.toLowerCase() || ''
-    const areaHa = parseFloat(cols[3]) || 0
-    const producaoT = parseFloat(cols[4]) || 0
-    const produtividade = parseFloat(cols[5]) || 0
-
-    if (!year || isNaN(year) || !uf || uf === 'NI' || uf === 'NI ') return
-    if (culturaRaw !== crop.name.toLowerCase() && culturaRaw !== crop.id) return
-
-    const areaMilHa = areaHa / 1000
+    const areaMilHa = parseNumber(cols[5])
+    const productionMilT = parseNumber(cols[6])
+    const productivityTHa = parseNumber(cols[7])
+    if (areaMilHa <= 0 && productionMilT <= 0) continue
 
     records.push({
       id: `conab-${crop.id}-${uf}-${year}`,
       year,
+      season,
       state: uf,
-      region: REGION_MAP[uf] ?? 'SUDESTE',
-      crop: crop.name,
-      production: Math.round((producaoT * 100) / 100),
-      productivity: produtividade,
-      area: Math.round(areaMilHa * 100) / 100,
+      region: REGION_MAP[uf],
+      crop: cropName,
+      production: round2(productionMilT),
+      productivity: round2(productivityTHa * 1000),
+      area: round2(areaMilHa),
       timestamp,
+      sourceId: 'graos',
     })
-  })
-
-  return records
+  }
+  return aggregate(records)
 }
 
 export function parseConabCrop(
@@ -171,7 +191,4 @@ export function parseConabCrop(
 export const parseConabTxt = (
   raw: string,
   options: ParseConabOptions = {},
-): ConabRecord[] => {
-  const cafeConfig = CROPS.find(c => c.id === 'cafe')!
-  return parseCafeFormat(raw, cafeConfig, options)
-}
+): ConabRecord[] => parseCafeFormat(raw, CROPS[0], options)

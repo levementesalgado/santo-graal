@@ -86,7 +86,7 @@ export function AnomalyAlert({ data }: AnomalyAlertProps) {
         <h4 className="text-sm font-bold text-destructive uppercase tracking-wide">Anomalia Detectada</h4>
         <p className="text-sm text-foreground/80">
           O registro de <span className="font-bold">{data.state} ({data.year})</span> apresenta desvio estatístico significativo.
-          Produção de <span className="font-mono">{data.production} mil sacas</span> fora do intervalo normal (Z-Score &gt; 2.0).
+          Produção de <span className="font-mono">{data.production} mil toneladas</span> fora do intervalo normal (Z-Score &gt; 2.0).
         </p>
         <div className="mt-2 flex gap-2">
           <Badge variant="outline" className="text-[10px] bg-white/50 border-destructive/20">Verificar Metodologia</Badge>

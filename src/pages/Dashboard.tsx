@@ -68,7 +68,7 @@ const Dashboard = () => {
           </section>
 
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <MetricsCard metric="Produção Total" value={stats.totalProduction} unit="Mil Sacas" trend="up" subtitle="Volume consolidado no período selecionado" />
+            <MetricsCard metric="Produção Total" value={stats.totalProduction} unit="mil toneladas" trend="up" subtitle="Volume consolidado no período selecionado" />
             <MetricsCard metric="Produtividade Média" value={stats.avgProductivity} unit="Kg/Ha" trend="stable" subtitle="Eficiência técnica por hectare plantado" />
             <MetricsCard metric="Área Total" value={stats.totalArea} unit="Mil Ha" trend="up" subtitle="Extensão territorial de cultivo ativo" />
             <MetricsCard metric="Estado Líder" value={stats.leaderValue} subtitle={`Principal polo: ${stats.leader}`} unit="Top Volume" />
@@ -115,7 +115,7 @@ const Dashboard = () => {
                   </>
                 )}
                 <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
-                  <p className="text-xs font-mono text-primary/80 leading-relaxed">* Sistema de apoio à decisão baseado em modelagem econométrica. Dados em tempo real via Supabase.</p>
+                  <p className="text-xs font-mono text-primary/80 leading-relaxed">* Sistema de apoio à decisão baseado em modelagem econométrica. Snapshot SQLite atualizado em GitHub Actions.</p>
                 </div>
               </div>
               <Link to={ROUTE_PATHS.PREDICTIONS} className="flex items-center justify-between w-full p-6 bg-secondary text-secondary-foreground rounded-3xl hover:opacity-90 transition-all group">

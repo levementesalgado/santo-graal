@@ -1,6 +1,7 @@
 export interface ConabRecord {
   id: string
   year: number
+  season?: string
   state: string
   region: string
   crop: string
@@ -8,6 +9,30 @@ export interface ConabRecord {
   productivity: number
   area: number
   timestamp: string
+  sourceId?: string
+}
+
+export interface ConabSnapshotSource {
+  id: string
+  name: string
+  url: string
+  sha256: string
+  bytes: number
+  fetchedAt: string
+  recordCount: number
+}
+
+export interface ConabSnapshot {
+  schemaVersion: number
+  generatedAt: string
+  contentHash: string
+  units: {
+    production: string
+    productivity: string
+    area: string
+  }
+  sources: ConabSnapshotSource[]
+  records: ConabRecord[]
 }
 
 export interface ConabFilters {
