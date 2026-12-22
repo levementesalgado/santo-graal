@@ -61,13 +61,13 @@ const Analytics = () => {
         </div>
       </header>
 
-      <div className="control-bar" aria-label="Recorte da análise">
+      <div className="control-bar control-bar--pair" aria-label="Recorte da análise">
         <label className="control-field"><span className="control-label">UF</span>
           <select value={selectedState} onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)} className="control-select">
             {availableStates.map(state => <option key={state} value={state}>{state}</option>)}
           </select>
         </label>
-        <label className="control-field min-w-[220px] flex-1"><span className="control-label">Produto</span>
+        <label className="control-field min-w-0 flex-1 sm:min-w-[220px]"><span className="control-label">Produto</span>
           <select value={effectiveCrop} onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)} className="control-select">
             <ProductOptions data={stateData} />
           </select>

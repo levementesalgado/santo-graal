@@ -42,3 +42,48 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: TypeScript
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Smoke visual mobile e desktop
+        run: |
+          mkdir -p /tmp/site/santo-graal artifacts/screenshots
+          cp -r dist/. /tmp/site/santo-graal/
+          cat > /tmp/spa_server.py <<'PY'
+          import http.server, os
+          class Handler(http.server.SimpleHTTPRequestHandler):
+              def __init__(self, *args, **kwargs):
+                  super().__init__(*args, directory='/tmp/site', **kwargs)
+              def do_GET(self):
+                  path = self.translate_path(self.path.split('?')[0])
+                  if not os.path.exists(path) and self.path.startswith('/santo-graal/'):
+                      self.path = '/santo-graal/index.html'
+                  return super().do_GET()
+          http.server.ThreadingHTTPServer(('127.0.0.1', 4173), Handler).serve_forever()
+          PY
+          python3 /tmp/spa_server.py > /tmp/http.log 2>&1 &
+          echo $! > /tmp/http.pid
+          sleep 2
+          for spec in "mobile 390,844" "desktop 1440,1000"; do
+            set -- $spec
+            for route in "" "modelos-preditivos" "analise-regional" "analise-avancada" "gerenciamento-dados"; do
+              name=${route:-inicio}
+              google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --window-size=$2 --virtual-time-budget=8000 --screenshot="artifacts/screenshots/$1-$name.png" "http://127.0.0.1:4173/santo-graal/$route"
+              test -s "artifacts/screenshots/$1-$name.png"
+              google-chrome --headless=new --disable-gpu --no-sandbox --window-size=$2 --virtual-time-budget=8000 --dump-dom "http://127.0.0.1:4173/santo-graal/$route" > "/tmp/$1-$name.html"
+              grep -q "AgroPrecision\|Santo Graal\|Visão Geral\|Modelos Preditivos\|Análise Regional\|Análise Avançada\|Gestão de Dados" "/tmp/$1-$name.html"
+              if [ "$route" = "modelos-preditivos" ]; then grep -q "control-bar--triple" "/tmp/$1-$name.html"; grep -q "Modelos Preditivos" "/tmp/$1-$name.html"; fi
+            done
+          done
+          kill $(cat /tmp/http.pid)
+
+      - name: Publicar screenshots do smoke
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-controles
+          path: artifacts/screenshots
+          if-no-files-found: error

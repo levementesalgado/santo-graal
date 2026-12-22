@@ -157,8 +157,8 @@ export function Layout({ children }: LayoutProps) {
               <nav className="flex-1 space-y-2">
                 {NAV_ITEMS.map(item => (
                   <NavLink key={item.path} to={item.path}
-                    className={({ isActive }: { isActive: boolean }) => cn("flex items-center gap-3 px-4 py-4 rounded-2xl transition-all",
-                      isActive ? "bg-primary text-primary-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent")}>
+                    className={({ isActive }: { isActive: boolean }) => cn("flex min-h-12 items-center gap-3 rounded-2xl border px-4 py-3 transition-[background-color,border-color,color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.99]",
+                      isActive ? "border-primary bg-primary text-primary-foreground shadow-[0_8px_22px_rgb(0_0_0/0.24)]" : "border-transparent text-sidebar-foreground hover:border-sidebar-border hover:bg-sidebar-accent active:bg-sidebar-accent")}>
                     <item.icon className="w-6 h-6" /><span className="font-semibold">{item.label}</span>
                   </NavLink>
                 ))}
