@@ -94,11 +94,11 @@ export default function DataManagement() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 animate-in fade-in duration-500">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="page-shell">
+      <header className="page-header">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Gestão de Dados</h1>
-          <p className="text-muted-foreground">Pipeline CONAB para SQLite em GitHub Actions, com snapshot estático versionado.</p>
+          <h1 className="page-title">Gestão de Dados</h1>
+          <p className="page-subtitle">Confira cobertura, catálogo, validação e downloads.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Badge variant="outline" className="gap-1.5 font-mono text-xs">
@@ -130,8 +130,8 @@ export default function DataManagement() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 shadow-sm border-muted/50 overflow-hidden">
+      <div className="chart-grid">
+        <Card className="panel overflow-hidden p-0 xl:col-span-8">
           <Tabs defaultValue="data" className="w-full">
             <CardHeader className="border-b bg-muted/20">
               <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
@@ -143,7 +143,7 @@ export default function DataManagement() {
                     <Database className="h-4 w-4" /> Catálogo
                   </TabsTrigger>
                   <TabsTrigger value="validation" className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4" /> Relatório de Saúde
+                    <ShieldCheck className="h-4 w-4" /> Validação
                   </TabsTrigger>
                   <TabsTrigger value="outside" className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4" /> Fora do modelo
@@ -259,11 +259,11 @@ export default function DataManagement() {
           </Tabs>
         </Card>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4 xl:col-span-4">
           <Card className="shadow-sm border-muted/50">
             <CardHeader className="pb-2">
               <CardTitle className="text-lg flex items-center gap-2">
-                <History className="h-5 w-5 text-primary" /> Logs do Snapshot
+                <History className="h-5 w-5 text-primary" /> Registro local
               </CardTitle>
               <CardDescription>Eventos locais de leitura e exportação</CardDescription>
             </CardHeader>

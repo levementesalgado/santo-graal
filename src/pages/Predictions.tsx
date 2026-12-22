@@ -74,60 +74,58 @@ export default function Predictions() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-6 lg:p-10 space-y-10">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+    <div className="page-shell">
+      <header className="space-y-3">
         <div className="space-y-2">
-          <div className="flex items-center gap-2 text-primary font-semibold tracking-wider uppercase text-xs">
+          <div className="section-label flex items-center gap-2 text-primary">
             <BrainCircuit className="w-4 h-4" />
-            <span>Inteligência Preditiva CONAB</span>
+            <span>UF, produto e horizonte</span>
           </div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
-            Modelagem Preditiva & <span className="text-primary">Projeções de Safra</span>
-          </h1>
-          <p className="text-muted-foreground max-w-2xl">
-            Ensemble simples selecionado por backtest de origem móvel sobre a série anual da UF e cultura selecionadas. Intervalo nominal de 80% calibrado pelos resíduos do backtest.
+          <h1 className="page-title">Modelos Preditivos</h1>
+          <p className="page-subtitle">
+            Veja primeiro a projeção e o erro fora da amostra. Método e faixa vêm logo abaixo.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 bg-card p-2 rounded-2xl border border-border shadow-sm flex-wrap">
-          <div className="flex flex-col px-3">
-            <label className="text-[10px] uppercase font-bold text-muted-foreground">Estado</label>
+        <div className="control-bar">
+          <label className="control-field">
+            <span className="control-label">UF</span>
             <select
               value={selectedState}
               onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)}
-              className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
+              className="control-select"
             >
               {availableStates.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-          </div>
-          <div className="flex flex-col px-3 border-l border-border">
-            <label className="text-[10px] uppercase font-bold text-muted-foreground">Cultura</label>
+          </label>
+          <label className="control-field min-w-[220px] flex-1">
+            <span className="control-label">Produto</span>
             <select
               value={effectiveCrop}
               onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)}
-              className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
+              className="control-select"
             >
               <ProductOptions data={stateData} />
             </select>
-          </div>
-          <div className="flex flex-col px-3 border-l border-border">
-            <label className="text-[10px] uppercase font-bold text-muted-foreground">Horizonte</label>
+          </label>
+          <label className="control-field">
+            <span className="control-label">Horizonte</span>
             <select
               value={horizon}
               onChange={(e) => setHorizon(Number((e.target as HTMLSelectElement).value))}
-              className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
+              className="control-select"
             >
               <option value={3}>3 Anos</option>
               <option value={5}>5 Anos</option>
               <option value={10}>10 Anos</option>
             </select>
-          </div>
+          </label>
         </div>
       </header>
 
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="kpi-grid" aria-label="Indicadores da projeção">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springTransition, delay: 0.1 }}>
           <MetricsCard
             metric={`Produção Estimada ${firstPrediction?.targetYear ?? "sem série"}`}
@@ -169,20 +167,20 @@ export default function Predictions() {
         </motion.div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="chart-grid">
         <motion.div
-          className="lg:col-span-2 bg-card rounded-3xl border border-border shadow-sm overflow-hidden flex flex-col"
+          className="flex min-w-0 flex-col overflow-hidden xl:col-span-8"
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={springTransition}
         >
-          <div className="p-6 border-b border-border flex items-center justify-between bg-muted/30">
+          <div className="mb-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-primary/10 rounded-xl">
                 <TrendingUp className="w-5 h-5 text-primary" />
               </div>
               <div>
-                <h3 className="font-bold">Curva de Projeção Temporal</h3>
+                <h3 className="font-bold">Produção observada e projeção</h3>
                 <p className="text-xs text-muted-foreground">{selectedState} e {effectiveCrop}, {trends.observations} anos observados</p>
               </div>
             </div>
@@ -191,21 +189,21 @@ export default function Predictions() {
               Predição
             </span>
           </div>
-          <div className="flex-1 p-6 min-h-[400px]">
+          <div className="h-[380px] flex-1">
             <PredictionChart data={sortedData} selectedState={selectedState} horizon={horizon} showPredictions={true} />
           </div>
         </motion.div>
 
         <motion.div
-          className="space-y-6"
+          className="space-y-4 xl:col-span-4"
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={springTransition}
         >
-          <div className="bg-secondary/10 rounded-3xl p-6 border border-secondary/20 space-y-4">
+          <div className="panel space-y-3 border-secondary/30 bg-secondary/10">
             <div className="flex items-center gap-2 text-secondary">
               <Sigma className="w-5 h-5" />
-              <h3 className="font-bold text-lg">Base Matemática</h3>
+              <h3 className="font-bold text-lg">Método e faixa</h3>
             </div>
             <div className="space-y-4">
               {firstPrediction?.equations.map((eq, i) => (
@@ -215,7 +213,7 @@ export default function Predictions() {
               ))}
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed italic">
-              Ensemble de regressão linear, polinomial, média móvel exponencial e ARIMA simplificado. A faixa é a dispersão dos modelos, não intervalo de confiança.
+              Ensemble simples ponderado por backtest. Faixa nominal de 80% pelos resíduos fora da amostra.
             </p>
           </div>
 
@@ -240,7 +238,7 @@ export default function Predictions() {
         </motion.div>
       </div>
 
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <RecommendationPanel
           title="Como ler esta projeção"
           recommendations={[
@@ -251,13 +249,13 @@ export default function Predictions() {
           ]}
         />
 
-        <div className="bg-accent/5 rounded-3xl p-8 border border-accent/20 flex flex-col justify-center space-y-6">
+        <div className="panel flex flex-col space-y-4 border-accent/30 bg-accent/5">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 bg-accent/20 rounded-2xl flex items-center justify-center">
               <Zap className="w-6 h-6 text-accent-foreground" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-accent-foreground">Previsões do Modelo</h3>
+              <h3 className="text-xl font-bold text-accent-foreground">Valores projetados</h3>
               <p className="text-sm text-muted-foreground">Projeções para os próximos {horizon} anos</p>
             </div>
           </div>
@@ -267,7 +265,7 @@ export default function Predictions() {
               <div key={i} className="flex items-center justify-between p-4 bg-background rounded-2xl border border-border shadow-sm">
                 <span className="font-bold">{p.targetYear}</span>
                 <div className="text-right">
-                  <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
+                  <div className="numeric font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
                   <div className={`text-[10px] font-semibold ${variationTone(p.growthRate, 1) === 'up' ? 'text-emerald-600' : variationTone(p.growthRate, 1) === 'down' ? 'text-rose-600' : 'text-muted-foreground'}`}>{variationArrow(p.growthRate, 1)} {formatPercentPtBr(p.growthRate, 1, { signed: true })} | faixa {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div>
                 </div>
               </div>
@@ -276,10 +274,10 @@ export default function Predictions() {
         </div>
       </section>
 
-      <footer className="pt-10 border-t border-border flex flex-col md:flex-row justify-between items-center gap-4 text-muted-foreground text-xs">
+      <footer className="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground md:flex-row">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4" />
-          <span>Snapshot SQLite atualizado em GitHub Actions — CONAB Open Data</span>
+          <span>Fonte: CONAB, snapshot SQLite</span>
         </div>
         <p>Último ano observado da série: {lastObservedYear}</p>
       </footer>

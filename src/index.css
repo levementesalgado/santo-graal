@@ -32,45 +32,45 @@
   --font-mono: JetBrains Mono, monospace;
   
   /* Radius */
-  --radius: 0.75rem;
+  --radius: 0.625rem;
 
   /* Core UI Tokens */
-  --background: oklch(0.99 0.005 80);
-  --foreground: oklch(0.20 0.02 240);
-  --card: oklch(1.0 0.0 0);
-  --card-foreground: oklch(0.20 0.02 240);
-  --popover: oklch(1.0 0.0 0);
-  --popover-foreground: oklch(0.20 0.02 240);
-  --primary: oklch(0.62 0.17 163);
-  --primary-foreground: oklch(0.98 0.01 160);
-  --secondary: oklch(0.42 0.08 48);
-  --secondary-foreground: oklch(0.98 0.01 50);
-  --muted: oklch(0.96 0.01 240);
-  --muted-foreground: oklch(0.45 0.03 240);
-  --accent: oklch(0.72 0.14 30);
-  --accent-foreground: oklch(0.25 0.05 30);
-  --destructive: oklch(0.60 0.18 25);
-  --destructive-foreground: oklch(0.98 0.01 25);
-  --border: oklch(0.92 0.01 240);
-  --input: oklch(0.92 0.01 240);
-  --ring: oklch(0.62 0.17 163);
+  --background: oklch(0.14 0.02 240);
+  --foreground: oklch(0.94 0.01 240);
+  --card: oklch(0.18 0.02 240);
+  --card-foreground: oklch(0.94 0.01 240);
+  --popover: oklch(0.18 0.02 240);
+  --popover-foreground: oklch(0.94 0.01 240);
+  --primary: oklch(0.68 0.18 163);
+  --primary-foreground: oklch(0.12 0.03 160);
+  --secondary: oklch(0.55 0.09 48);
+  --secondary-foreground: oklch(0.15 0.03 50);
+  --muted: oklch(0.22 0.02 240);
+  --muted-foreground: oklch(0.70 0.02 240);
+  --accent: oklch(0.75 0.15 35);
+  --accent-foreground: oklch(0.15 0.04 35);
+  --destructive: oklch(0.55 0.18 28);
+  --destructive-foreground: oklch(0.98 0.01 28);
+  --border: oklch(0.28 0.02 240);
+  --input: oklch(0.28 0.02 240);
+  --ring: oklch(0.68 0.18 163);
   
   /* Chart Tokens */
-  --chart-1: oklch(0.70 0.20 165);
-  --chart-2: oklch(0.65 0.15 100);
-  --chart-3: oklch(0.78 0.12 330);
-  --chart-4: oklch(0.68 0.16 225);
-  --chart-5: oklch(0.72 0.15 35);
+  --chart-1: oklch(0.75 0.18 165);
+  --chart-2: oklch(0.70 0.15 105);
+  --chart-3: oklch(0.82 0.12 335);
+  --chart-4: oklch(0.72 0.15 230);
+  --chart-5: oklch(0.78 0.16 40);
   
   /* Sidebar Tokens */
-  --sidebar: oklch(0.98 0.005 80);
-  --sidebar-foreground: oklch(0.35 0.03 240);
-  --sidebar-primary: oklch(0.62 0.17 163);
-  --sidebar-primary-foreground: oklch(0.99 0.01 160);
-  --sidebar-accent: oklch(0.94 0.01 240);
-  --sidebar-accent-foreground: oklch(0.20 0.02 240);
-  --sidebar-border: oklch(0.92 0.01 240);
-  --sidebar-ring: oklch(0.62 0.17 163);
+  --sidebar: oklch(0.12 0.02 240);
+  --sidebar-foreground: oklch(0.85 0.02 240);
+  --sidebar-primary: oklch(0.68 0.18 163);
+  --sidebar-primary-foreground: oklch(0.12 0.03 163);
+  --sidebar-accent: oklch(0.22 0.02 240);
+  --sidebar-accent-foreground: oklch(0.94 0.01 240);
+  --sidebar-border: oklch(0.25 0.02 240);
+  --sidebar-ring: oklch(0.68 0.18 163);
 }
 
 .dark {
@@ -198,4 +198,31 @@
   ::-webkit-scrollbar-thumb {
     @apply bg-muted-foreground/20 rounded-full hover:bg-muted-foreground/40;
   }
+}
+
+@layer utilities {
+  /* Números grandes em sans tabular: a vírgula decimal não ganha o respiro
+     largo da fonte mono, que fazia 1.065.782,09 parecer ter espaço. */
+  .numeric {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+@layer components {
+  .page-shell { @apply mx-auto w-full max-w-[1500px] space-y-4; }
+  .page-header { @apply flex flex-col gap-3 md:flex-row md:items-end md:justify-between; }
+  .page-title { @apply text-2xl font-extrabold tracking-tight text-foreground lg:text-3xl; }
+  .page-subtitle { @apply mt-1 max-w-3xl text-sm text-muted-foreground; }
+  .control-bar { @apply sticky top-[57px] z-20 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur; }
+  .control-field { @apply flex min-w-[150px] flex-1 flex-col gap-1 sm:flex-none; }
+  .control-label { @apply text-[10px] font-bold uppercase tracking-wider text-muted-foreground; }
+  .control-select { @apply h-10 rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary; }
+  .kpi-grid { @apply grid grid-cols-2 gap-3 xl:grid-cols-4; }
+  .chart-grid { @apply grid grid-cols-1 gap-4 xl:grid-cols-12; }
+  .panel { @apply min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm; }
+  .panel-title { @apply flex items-center gap-2 text-base font-bold text-foreground; }
+  .panel-note { @apply mt-1 text-xs text-muted-foreground; }
+  .section-label { @apply text-[10px] font-bold uppercase tracking-widest text-muted-foreground; }
 }

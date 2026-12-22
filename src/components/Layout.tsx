@@ -48,8 +48,8 @@ export function Layout({ children }: LayoutProps) {
   return (
     <div className="min-h-screen bg-background flex flex-col font-sans">
       {/* Desktop sidebar */}
-      <aside className="fixed left-0 top-0 h-full w-64 bg-sidebar border-r border-sidebar-border hidden lg:flex flex-col z-40">
-        <div className="p-6 flex items-center gap-3">
+      <aside className="fixed left-0 top-0 h-full w-56 bg-sidebar border-r border-sidebar-border hidden lg:flex flex-col z-40">
+        <div className="p-4 flex items-center gap-3">
           <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
             <Cpu className="text-primary-foreground w-6 h-6" />
           </div>
@@ -59,11 +59,11 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </div>
 
-        <nav className="flex-1 px-4 py-4 space-y-1.5">
+        <nav className="flex-1 px-3 py-3 space-y-1">
           {NAV_ITEMS.map(item => (
             <NavLink key={item.path} to={item.path}
               className={({ isActive }: { isActive: boolean }) => cn(
-                "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200",
+                "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
                 isActive
                   ? "bg-primary text-primary-foreground shadow-md shadow-primary/10"
                   : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -92,9 +92,9 @@ export function Layout({ children }: LayoutProps) {
       </aside>
 
       {/* Main content */}
-      <div className="lg:pl-64 flex flex-col min-h-screen">
+      <div className="lg:pl-56 flex flex-col min-h-screen">
         <header ref={headerRef} className="sticky top-0 z-30 w-full border-b border-border bg-background/80 backdrop-blur-md">
-          <div className="flex items-center justify-between px-6 py-4">
+          <div className="flex h-14 items-center justify-between px-4 lg:px-6">
             <div className="flex items-center gap-4 flex-1">
               <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setIsMobileMenuOpen(true)}>
                 <Menu className="w-6 h-6" />
@@ -108,13 +108,13 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-6 md:p-8" style={{ minHeight: `calc(100vh - ${headerHeight}px)` }}>
+        <main className="flex-1 p-3 sm:p-4 lg:p-6" style={{ minHeight: `calc(100vh - ${headerHeight}px)` }}>
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
             {children}
           </motion.div>
         </main>
 
-        <footer className="border-t border-border bg-muted/10 py-8 px-8">
+        <footer className="border-t border-border bg-muted/10 px-4 py-5 lg:px-6">
           <div className="flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
@@ -122,8 +122,7 @@ export function Layout({ children }: LayoutProps) {
                 <span className="font-mono text-xs font-medium tracking-tight">SANTO_GRAAL_SNAPSHOT_SQLITE</span>
               </div>
               <p className="text-xs text-muted-foreground max-w-sm">
-                Plataforma avançada de análise preditiva agrícola baseada nos dados consolidados da CONAB.
-                Análise estatística sobre snapshot SQLite da CONAB.
+                Dados oficiais da CONAB em snapshot SQLite.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-8 text-xs font-mono">
@@ -132,7 +131,7 @@ export function Layout({ children }: LayoutProps) {
               <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Snapshot gerado</span><span className="font-bold">{snapshot ? new Date(snapshot.generatedAt).toLocaleString('pt-BR') : '—'}</span></div>
             </div>
           </div>
-          <div className="mt-8 pt-8 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="mt-4 pt-4 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-4">
             <span className="text-xs text-muted-foreground font-medium">Fonte dos dados: CONAB. Snapshot SQLite publicado por GitHub Actions.</span>
             <NavLink to={ROUTE_PATHS.DATA_MANAGEMENT} className="text-xs text-muted-foreground hover:text-primary transition-colors">
               Fontes, hash e downloads
