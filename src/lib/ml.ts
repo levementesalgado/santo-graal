@@ -115,7 +115,7 @@ export function ensemblePredict(
   const smoothLin = linearRegression(x, smoothed)
 
   const predictions: MLPrediction[] = []
-  const lastValue = historicalData[n - 1]
+  let previousValue = historicalData[n - 1]
 
   for (let i = 1; i <= periods; i++) {
     const xPred = n + i - 1
@@ -144,14 +144,17 @@ export function ensemblePredict(
     ) / (3 + (poly3 ? 1 : 0))
 
     const horizonDecay = Math.max(0, 1 - (i - 1) * 0.15)
-    const agreementScore = Math.max(0, 1 - modelVariance / (predictedValue + 1) * 5)
+    const modelStdDev = Math.sqrt(modelVariance)
+    const relativeSpread = predictedValue > 0 ? modelStdDev / predictedValue : 1
+    const agreementScore = Math.max(0, 1 - relativeSpread)
     const confidence = Math.round(
       Math.min(rSquaredAvg * horizonDecay * agreementScore, 0.99) * 1000
     ) / 1000
 
-    const growthRate = lastValue !== 0
-      ? ((predictedValue - lastValue) / lastValue) * 100
+    const growthRate = previousValue !== 0
+      ? ((predictedValue - previousValue) / previousValue) * 100
       : 0
+    previousValue = predictedValue
 
     const spread = (1 - rSquaredAvg) * 0.4 + 0.06
 

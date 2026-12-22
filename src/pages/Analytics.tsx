@@ -1,33 +1,51 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, Target, BarChart3, Info, Cpu, ArrowRightLeft, AlertTriangle, History, Loader2 } from 'lucide-react';
-import { TimeSeriesChart, EfficiencyHeatmap, RegionalBarChart, ProductivityScatter, PredictionChart } from '@/components/Charts';
+import { TimeSeriesChart, ProductivityScatter, PredictionChart } from '@/components/Charts';
 import { MetricsCard, AnomalyAlert, RecommendationPanel, InsightCard } from '@/components/Analytics';
-import { runPredictiveModel, analyzeSeasonalTrends, detectAnomalies, generateRegionalRecommendations } from '@/lib/analytics';
+import { analyzeSeasonalTrends, detectAnomalies, generateRegionalRecommendations, referenceYear, runPredictiveModel, seriesFor, weightedProductivity } from '@/lib/analytics';
 import { IMAGES } from '@/assets/images';
 import { useAllConabData, useStateConabData, useAvailableStates } from '@/hooks/useConabData';
 import type { ConabRecord, Prediction, SeasonalTrend } from '@/types';
 
 const Analytics = () => {
   const [selectedState, setSelectedState] = useState<string>('MG');
+  const [selectedCrop, setSelectedCrop] = useState<string>('Café Arábica');
   const { data: allData = [] as ConabRecord[], isLoading: isLoadingAll } = useAllConabData();
   const { data: stateData = [] as ConabRecord[], isLoading: isLoadingState } = useStateConabData(selectedState);
   const { data: availableStates = [] as string[] } = useAvailableStates();
   const isLoading = isLoadingAll || isLoadingState;
 
-  const latestYear = useMemo(() => Math.max(...allData.map((d: ConabRecord) => d.year), 0), [allData]);
-  const latestData = useMemo(() => allData.filter((d: ConabRecord) => d.year === latestYear), [allData, latestYear]);
-  const sortedStateData = useMemo(() => [...stateData].sort((a: ConabRecord, b: ConabRecord) => a.year - b.year), [stateData]);
-  const seasonalAnalysis: SeasonalTrend = useMemo(() => analyzeSeasonalTrends(sortedStateData), [sortedStateData]);
-  const predictions: Prediction[] = useMemo(() => runPredictiveModel(sortedStateData, 4), [sortedStateData]);
-  const anomalies: ConabRecord[] = useMemo(() => detectAnomalies(sortedStateData), [sortedStateData]);
-  const regionalRecommendations: string[] = useMemo(() => generateRegionalRecommendations(selectedState, allData), [selectedState, allData]);
-  const totalNationalProduction = useMemo(() => latestData.reduce((acc: number, curr: ConabRecord) => acc + curr.production, 0), [latestData]);
-  const avgNationalProductivity = useMemo(() => latestData.length > 0 ? latestData.reduce((acc: number, curr: ConabRecord) => acc + curr.productivity, 0) / latestData.length : 0, [latestData]);
-  const avgConfidence = useMemo(() => {
-    if (predictions.length === 0) return 85.4;
-    return predictions.reduce((sum, p) => sum + p.confidenceScore, 0) / predictions.length * 100;
-  }, [predictions]);
+  const refYear = useMemo(() => referenceYear(allData), [allData]);
+  const availableCrops = useMemo(
+    () => [...new Set(stateData.map(d => d.crop))].sort((a, b) => a.localeCompare(b)),
+    [stateData],
+  );
+  const effectiveCrop = availableCrops.includes(selectedCrop) ? selectedCrop : availableCrops[0] ?? '';
+  const seriesData = useMemo(
+    () => seriesFor(stateData, selectedState, effectiveCrop),
+    [stateData, selectedState, effectiveCrop],
+  );
+  const latestData = useMemo(
+    () => allData.filter(d => d.year === refYear && d.crop === effectiveCrop),
+    [allData, refYear, effectiveCrop],
+  );
+  const seasonalAnalysis: SeasonalTrend = useMemo(() => analyzeSeasonalTrends(seriesData), [seriesData]);
+  const predictions: Prediction[] = useMemo(() => runPredictiveModel(seriesData, 4), [seriesData]);
+  const anomalies = useMemo(() => detectAnomalies(seriesData), [seriesData]);
+  const regionalRecommendations: string[] = useMemo(
+    () => generateRegionalRecommendations(selectedState, allData, effectiveCrop, refYear),
+    [selectedState, allData, effectiveCrop, refYear],
+  );
+  const totalNationalProduction = useMemo(
+    () => latestData.reduce((acc, curr) => acc + curr.production, 0),
+    [latestData],
+  );
+  const avgNationalProductivity = useMemo(() => weightedProductivity(latestData), [latestData]);
+  const avgFitIndex = useMemo(() => predictions.length === 0
+    ? 0
+    : predictions.reduce((sum, p) => sum + p.confidenceScore, 0) / predictions.length * 100,
+  [predictions]);
 
   if (isLoading) return (
     <div className="flex items-center justify-center gap-3 py-24 text-muted-foreground">
@@ -45,22 +63,27 @@ const Analytics = () => {
           <h1 className="text-4xl font-extrabold tracking-tight text-foreground">
             Análise Avançada & <span className="text-primary">Santo Graal</span>
           </h1>
-          <p className="text-muted-foreground max-w-2xl">Processamento multidimensional de séries históricas da CONAB utilizando modelos de bienalidade ajustada e matrizes de eficiência regional.</p>
+          <p className="text-muted-foreground max-w-2xl">Séries históricas da CONAB separadas por UF e cultura, com produtividade ponderada pela área.</p>
         </div>
-        <div className="flex items-center gap-3 bg-card p-2 rounded-2xl border border-border shadow-sm">
+        <div className="flex max-w-full flex-wrap items-center gap-3 bg-card p-2 rounded-2xl border border-border shadow-sm">
           <span className="text-sm font-medium px-3 text-muted-foreground">Estado em Foco:</span>
           <select value={selectedState} onChange={(e) => setSelectedState(e.target.value)}
             className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
             {availableStates.map(state => <option key={state} value={state}>{state}</option>)}
           </select>
+          <span className="text-sm font-medium px-3 text-muted-foreground">Cultura:</span>
+          <select value={effectiveCrop} onChange={(e) => setSelectedCrop(e.target.value)}
+            className="bg-background border-none text-sm font-bold py-2 px-4 rounded-xl ring-1 ring-border focus:ring-2 focus:ring-primary outline-none transition-all cursor-pointer">
+            {availableCrops.map(crop => <option key={crop} value={crop}>{crop}</option>)}
+          </select>
         </div>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <MetricsCard metric="Produção Estimada" value={totalNationalProduction} unit="mil toneladas" trend={seasonalAnalysis.trendDirection === 'Crescente' ? 'up' : 'down'} subtitle={`Volume total nacional em ${latestYear}`} />
-        <MetricsCard metric="Produtividade Média" value={avgNationalProductivity} unit="kg/ha" trend="stable" subtitle="Benchmark de eficiência nacional" />
-        <MetricsCard metric="Volatilidade Ciclo" value={seasonalAnalysis.volatility} unit="%" trend={seasonalAnalysis.isCyclic ? 'up' : 'down'} subtitle="Índice de variação interanual" />
-        <MetricsCard metric="Score de Confiança" value={avgConfidence} unit="%" trend="up" subtitle="Acurácia do modelo preditivo" />
+        <MetricsCard metric={`Produção nacional de ${effectiveCrop}`} value={totalNationalProduction} unit="mil toneladas" subtitle={`${latestData.length} UF(s) em ${refYear}, ano de referência`} />
+        <MetricsCard metric="Produtividade Ponderada" value={avgNationalProductivity} unit="kg/ha" subtitle={`Média nacional de ${effectiveCrop} em ${refYear}, ponderada pela área`} />
+        <MetricsCard metric="Volatilidade da Série" value={seasonalAnalysis.volatility} unit="%" subtitle={`${selectedState} e ${effectiveCrop}: RMS das variações anuais`} />
+        <MetricsCard metric="Índice de Ajuste" value={avgFitIndex} unit="/100" subtitle="R² e concordância do ensemble, não é acurácia" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -69,13 +92,13 @@ const Analytics = () => {
             <div className="p-6 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-3"><Target className="w-5 h-5 text-primary" /><h2 className="text-xl font-bold">Matriz de Correlação Produtiva</h2></div>
               <div className="flex gap-2">
-                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">D3.JS_ENGINE</span>
+                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">{effectiveCrop}</span>
                 <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">SQLITE_SNAPSHOT</span>
               </div>
             </div>
-            <div className="p-8 aspect-video min-h-[400px]"><ProductivityScatter data={allData} /></div>
+            <div className="p-8 aspect-video min-h-[400px]"><ProductivityScatter data={allData.filter(d => d.crop === effectiveCrop)} /></div>
             <div className="p-6 bg-muted/30 border-t border-border">
-              <p className="text-xs text-muted-foreground flex items-start gap-2"><Info className="w-4 h-4 shrink-0 mt-0.5" />A dispersão acima correlaciona Produção vs. Produtividade por UF.</p>
+              <p className="text-xs text-muted-foreground flex items-start gap-2"><Info className="w-4 h-4 shrink-0 mt-0.5" />Uma bolha por UF no ano de referência, somente na cultura selecionada.</p>
             </div>
           </section>
 
@@ -83,25 +106,25 @@ const Analytics = () => {
             <section className="bg-card rounded-3xl border border-border p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-6"><History className="w-5 h-5 text-accent" /><h3 className="text-lg font-bold">Detecção de Anomalias</h3></div>
               {anomalies.length > 0
-                ? <div className="space-y-4">{anomalies.map(a => <AnomalyAlert key={a.id} data={a} />)}</div>
-                : <div className="py-10 text-center space-y-2"><p className="text-muted-foreground italic">Nenhum desvio crítico detectado para {selectedState}.</p><p className="text-xs text-primary font-mono">NORMAL_DISTRIBUTION_CONFIRMED</p></div>}
+                ? <div className="space-y-4">{anomalies.slice(-5).map(a => <AnomalyAlert key={a.id} data={a} />)}</div>
+                : <div className="py-10 text-center space-y-2"><p className="text-muted-foreground italic">Nenhum desvio crítico detectado para {selectedState}.</p><p className="text-xs text-primary font-mono">Sem ponto fora do IQR dos resíduos</p></div>}
             </section>
             <section className="bg-card rounded-3xl border border-border p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-6"><TrendingUp className="w-5 h-5 text-primary" /><h3 className="text-lg font-bold">Evolução de Produtividade</h3></div>
-              <div className="h-[250px]"><TimeSeriesChart data={sortedStateData} selectedState={selectedState} /></div>
+              <div className="h-[250px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} /></div>
             </section>
           </div>
         </motion.div>
 
         <motion.aside initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="lg:col-span-4 space-y-8">
-          <InsightCard title="Fundamentos Matemáticos" description="Nosso modelo utiliza Regressão Linear com ajuste de bienalidade (Bf)." technicalNote="ŷ = α + βx + ε_adj" icon={Cpu} />
-          <RecommendationPanel title={`Recomendações Estratégicas: ${selectedState}`} recommendations={regionalRecommendations} />
+          <InsightCard title="Fundamentos Matemáticos" description="Ensemble de regressão linear, polinomial, média móvel exponencial e ARIMA simplificado sobre a série anual da cultura." technicalNote="Índice de ajuste não é probabilidade nem acurácia." icon={Cpu} />
+          <RecommendationPanel title={`Leitura regional: ${selectedState} e ${effectiveCrop}`} recommendations={regionalRecommendations} />
           <div className="bg-accent/10 border border-accent/20 rounded-3xl p-6">
             <h4 className="font-bold text-accent-foreground mb-4 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />Aviso de Risco</h4>
             <div className="space-y-3">
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Incerteza Climática:</span><span className="font-mono font-bold">±12%</span></div>
-              <div className="w-full bg-accent/20 h-1.5 rounded-full"><div className="bg-accent h-full w-[65%] rounded-full" /></div>
-              <p className="text-xs text-accent-foreground/80 leading-relaxed">Baseado nos dados históricos, a região {sortedStateData[0]?.region} apresenta sinais de stress hídrico cíclico. Recomendado hedge de insumos.</p>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Observações anuais:</span><span className="font-mono font-bold">{seasonalAnalysis.observations}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Variações consecutivas:</span><span className="font-mono font-bold">{seasonalAnalysis.changes}</span></div>
+              <p className="text-xs text-accent-foreground/80 leading-relaxed">A volatilidade exibida vem só das variações anuais desta série. O snapshot não traz clima, preço ou custo, então a página não estima incerteza climática.</p>
             </div>
           </div>
           <div className="rounded-3xl border border-border overflow-hidden">
@@ -114,13 +137,13 @@ const Analytics = () => {
       <section className="bg-card rounded-3xl border border-border p-8 shadow-sm space-y-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold flex items-center gap-3"><ArrowRightLeft className="w-6 h-6 text-primary" />Projeções de Longo Prazo ({latestYear + 1}–{latestYear + 4})</h2>
-            <p className="text-muted-foreground">Simulações baseadas em tendências logísticas e climáticas atuais.</p>
+            <h2 className="text-2xl font-bold flex items-center gap-3"><ArrowRightLeft className="w-6 h-6 text-primary" />Projeções ({predictions[0]?.targetYear ?? "sem série"} a {predictions[predictions.length - 1]?.targetYear ?? "sem série"})</h2>
+            <p className="text-muted-foreground">Ensemble treinado na série anual da UF e cultura selecionadas.</p>
           </div>
-          <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">+4.2% a.a.</p></div>
+          <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">{seasonalAnalysis.cagr >= 0 ? "+" : ""}{seasonalAnalysis.cagr.toFixed(2)}% a.a.</p></div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          <div className="lg:col-span-2 h-[400px]"><PredictionChart data={sortedStateData} showPredictions /></div>
+          <div className="lg:col-span-2 h-[400px]"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
           <div className="space-y-6">
             <div className="p-6 rounded-2xl bg-muted/50 border border-border">
               <h4 className="font-bold mb-4 flex items-center gap-2"><BarChart3 className="w-4 h-4" />Variações do Modelo</h4>
@@ -128,7 +151,7 @@ const Analytics = () => {
                 {predictions.map((p: Prediction, i: number) => (
                   <div key={i} className="flex items-center justify-between p-3 bg-card rounded-xl border border-border">
                     <span className="font-bold text-sm">{p.targetYear}</span>
-                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Confiança: {(p.confidenceScore * 100).toFixed(0)}%</div></div>
+                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Índice de ajuste: {(p.confidenceScore * 100).toFixed(0)}/100</div></div>
                   </div>
                 ))}
               </div>
@@ -147,7 +170,7 @@ const Analytics = () => {
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse delay-75" />
           <span className="w-2 h-2 rounded-full bg-secondary animate-pulse delay-150" />
         </div>
-        <p className="text-xs text-muted-foreground font-mono">&copy; {latestYear} AGRO-PRECISION FLUID | DATA SOURCE: CONAB via SQLite</p>
+        <p className="text-xs text-muted-foreground font-mono">Fonte: CONAB via snapshot SQLite. Ano de referência nacional: {refYear}.</p>
       </footer>
     </div>
   );

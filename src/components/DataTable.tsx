@@ -7,6 +7,7 @@ import { Download, Search, ArrowUpDown, TrendingUp, TrendingDown } from "lucide-
 import { motion, AnimatePresence } from "framer-motion";
 import type { ConabRecord } from '@/types';
 import { springPresets } from "@/lib/motion";
+import { calculateEfficiencyMatrix, referenceYear } from '@/lib/analytics';
 
 const COLUMN_LABELS: Record<string, string> = {
   year: "Safra", state: "UF", region: "Região", crop: "Cultura",
@@ -165,45 +166,46 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
 
 interface MetricsTableProps {
   data: ConabRecord[];
+  year?: number;
+  crop?: string;
 }
 
-export function MetricsTable({ data }: MetricsTableProps) {
-  const metrics = useMemo(() => {
-    const by = data.reduce((acc, curr) => {
-      if (!acc[curr.state]) acc[curr.state] = { prod: [] as number[], yield: [] as number[] };
-      acc[curr.state].prod.push(curr.production);
-      acc[curr.state].yield.push(curr.productivity);
-      return acc;
-    }, {} as Record<string, { prod: number[]; yield: number[] }>);
-    return Object.entries(by).map(([state, v]) => ({
-      state,
-      avgProd: v.prod.reduce((a, b) => a + b, 0) / v.prod.length,
-      avgYield: v.yield.reduce((a, b) => a + b, 0) / v.yield.length,
-      trend: v.yield.at(-1)! > v.yield.at(-2)! ? 'up' : 'down' as const,
-    }));
-  }, [data]);
+export function MetricsTable({ data, year, crop }: MetricsTableProps) {
+  const selectedYear = year ?? referenceYear(data);
+  const metrics = useMemo(
+    () => calculateEfficiencyMatrix(data, selectedYear, crop),
+    [data, selectedYear, crop],
+  );
 
   return (
     <div className="min-w-0 max-w-full overflow-x-auto border border-border rounded-2xl bg-card">
-      <Table className="min-w-[420px]">
+      <Table className="min-w-[640px]">
         <TableHeader>
           <TableRow className="border-border">
-            <TableHead>Estado</TableHead>
-            <TableHead>Produção Média</TableHead>
-            <TableHead>Produtividade Média</TableHead>
-            <TableHead>Tendência</TableHead>
+            <TableHead>Posição</TableHead>
+            <TableHead>UF</TableHead>
+            <TableHead>Produção em {selectedYear}</TableHead>
+            <TableHead>Área em {selectedYear}</TableHead>
+            <TableHead>Produtividade ponderada</TableHead>
+            <TableHead>Variação vs. {selectedYear - 1}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {metrics.map(m => (
             <TableRow key={m.state} className="border-border">
+              <TableCell className="font-mono">#{m.rank}</TableCell>
               <TableCell className="font-bold">{m.state}</TableCell>
-              <TableCell className="font-mono">{m.avgProd.toFixed(2)} mil t</TableCell>
-              <TableCell className="font-mono">{m.avgYield.toFixed(2)} kg/ha</TableCell>
+              <TableCell className="font-mono">{m.totalProduction.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil t</TableCell>
+              <TableCell className="font-mono">{m.totalArea.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil ha</TableCell>
+              <TableCell className="font-mono">{m.avgProductivity.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kg/ha</TableCell>
               <TableCell>
-                {m.trend === 'up'
-                  ? <Badge className="bg-primary/10 text-primary border-primary/20 gap-1"><TrendingUp className="w-3 h-3" /> Alta</Badge>
-                  : <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1"><TrendingDown className="w-3 h-3" /> Queda</Badge>}
+                {m.productivityChange === null ? (
+                  <Badge variant="outline">Sem ano anterior</Badge>
+                ) : m.productivityChange >= 0 ? (
+                  <Badge className="bg-primary/10 text-primary border-primary/20 gap-1"><TrendingUp className="w-3 h-3" /> +{m.productivityChange.toFixed(1)}%</Badge>
+                ) : (
+                  <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1"><TrendingDown className="w-3 h-3" /> {m.productivityChange.toFixed(1)}%</Badge>
+                )}
               </TableCell>
             </TableRow>
           ))}

@@ -56,6 +56,9 @@ export interface Prediction {
 
 export interface SeasonalTrend {
   volatility: number
+  cagr: number
+  observations: number
+  changes: number
   trendDirection: string
   isCyclic: boolean
 }
@@ -63,9 +66,15 @@ export interface SeasonalTrend {
 export interface EfficiencyEntry {
   state: string
   region: string
+  year: number
+  crop: string
   avgProductivity: number
   totalProduction: number
+  totalArea: number
+  recordCount: number
+  cropCount: number
   efficiencyIndex: number
+  productivityChange: number | null
   rank: number
   anomaliesDetected: number
 }
@@ -73,4 +82,9 @@ export interface EfficiencyEntry {
 export interface ValidationReport {
   isValid: boolean
   errors: string[]
+  warnings: string[]
+  checkedRecords: number
+  invalidRecords: number
+  recordsWithMissingArea: number
+  recordsWithMissingProductivity: number
 }

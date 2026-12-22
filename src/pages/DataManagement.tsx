@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable } from '@/components/DataTable'
-import { SQLITE_PATH, snapshotUrl } from '@/api/snapshot'
+import { SNAPSHOT_PATH, SQLITE_PATH, snapshotUrl } from '@/api/snapshot'
 import { useAllConabData, useConabSnapshot } from '@/hooks/useConabData'
 import { validateDataIntegrity } from '@/lib/validation'
 import type { ConabRecord } from '@/types'
@@ -28,9 +28,14 @@ export default function DataManagement() {
     [liveData],
   )
   const integrityScore = validationReport
-    ? (((liveData.length - validationReport.errors.length) / Math.max(liveData.length, 1)) * 100).toFixed(1)
+    ? (((validationReport.checkedRecords - validationReport.invalidRecords) / Math.max(validationReport.checkedRecords, 1)) * 100).toFixed(1)
     : '—'
   const generatedAt = snapshot ? new Date(snapshot.generatedAt).toLocaleString('pt-BR') : null
+  const coverage = useMemo(() => ({
+    years: liveData.length ? `${Math.min(...liveData.map(d => d.year))} a ${Math.max(...liveData.map(d => d.year))}` : '—',
+    crops: new Set(liveData.map(d => d.crop)).size,
+    states: new Set(liveData.map(d => d.state)).size,
+  }), [liveData])
 
   const addLog = (msg: string, type: DataLog['type'] = 'info') => {
     setDataLogs(prev => [{ time: new Date().toLocaleTimeString('pt-BR'), msg, type }, ...prev].slice(0, 50))
@@ -38,7 +43,7 @@ export default function DataManagement() {
 
   useEffect(() => {
     if (snapshot) {
-      addLog(`Snapshot SQLite carregado: ${snapshot.records.length} registros, hash ${snapshot.contentHash.slice(0, 12)}.`, 'success')
+      addLog(`Snapshot SQLite carregado: ${snapshot.records.length.toLocaleString('pt-BR')} registros, hash ${snapshot.contentHash.slice(0, 12)}.`, 'success')
     }
   }, [snapshot])
 
@@ -80,10 +85,15 @@ export default function DataManagement() {
         <div className="flex flex-wrap items-center gap-3">
           <Badge variant="outline" className="gap-1.5 font-mono text-xs">
             <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
-            {liveData.length} registros no snapshot
+            {liveData.length.toLocaleString('pt-BR')} registros no snapshot
           </Badge>
           <Button variant="outline" onClick={handleExport} disabled={isLoading || liveData.length === 0}>
             <Download className="mr-2 h-4 w-4" /> Exportar CSV
+          </Button>
+          <Button asChild variant="outline">
+            <a href={snapshotUrl(SNAPSHOT_PATH)} download="conab-snapshot.json">
+              <Download className="mr-2 h-4 w-4" /> Baixar JSON
+            </a>
           </Button>
           <Button asChild variant="outline">
             <a href={snapshotUrl(SQLITE_PATH)} download="conab.sqlite">
@@ -140,8 +150,8 @@ export default function DataManagement() {
                       <ShieldCheck className="h-6 w-6 text-primary" />
                     </div>
                     <div>
-                      <h3 className="font-bold">Score de Integridade dos Dados</h3>
-                      <p className="text-sm text-muted-foreground">Validação local de limites, unidades e anos do snapshot.</p>
+                      <h3 className="font-bold">Registros sem erro de validação</h3>
+                      <p className="text-sm text-muted-foreground">{validationReport?.checkedRecords.toLocaleString('pt-BR') ?? 0} registros conferidos, {validationReport?.invalidRecords ?? 0} com erro.</p>
                     </div>
                     <div className="ml-auto text-3xl font-black text-primary">{integrityScore}%</div>
                   </div>
@@ -156,12 +166,14 @@ export default function DataManagement() {
                         <div className="flex justify-between"><span>Produção</span><Badge variant="outline">mil toneladas</Badge></div>
                         <div className="flex justify-between"><span>Produtividade</span><Badge variant="outline">kg/ha</Badge></div>
                         <div className="flex justify-between"><span>Área</span><Badge variant="outline">mil hectares</Badge></div>
+                        <div className="flex justify-between"><span>Cobertura</span><Badge variant="outline">{coverage.years}</Badge></div>
+                        <div className="flex justify-between"><span>Culturas e UFs</span><Badge variant="outline">{coverage.crops} culturas, {coverage.states} UFs</Badge></div>
                       </CardContent>
                     </Card>
                     <Card className="border-dashed">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-sm flex items-center gap-2 text-amber-500">
-                          <AlertTriangle className="h-4 w-4" /> Anomalias Detectadas
+                          <AlertTriangle className="h-4 w-4" /> Erros e lacunas da fonte
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="text-xs space-y-2">
@@ -170,8 +182,11 @@ export default function DataManagement() {
                             <p key={index} className="text-amber-600">{message}</p>
                           ))
                         ) : (
-                          <p className="text-muted-foreground">Nenhuma anomalia crítica detectada.</p>
+                          <p className="text-muted-foreground">Nenhum erro de validação detectado.</p>
                         )}
+                        {validationReport?.warnings.map(message => (
+                          <p key={message} className="text-muted-foreground">{message}</p>
+                        ))}
                       </CardContent>
                     </Card>
                   </div>
@@ -227,10 +242,18 @@ export default function DataManagement() {
                     <a href={source.url} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">
                       {source.name}
                     </a>
-                    <p className="text-muted-foreground">{source.recordCount} registros. SHA-256 {source.sha256.slice(0, 12)}.</p>
+                    <p className="text-muted-foreground">{source.recordCount.toLocaleString('pt-BR')} registros, {(source.bytes / 1024).toFixed(1)} KiB, coletado em {new Date(source.fetchedAt).toLocaleString('pt-BR')}.</p>
+                    <p className="break-all font-mono text-[10px] text-muted-foreground">SHA-256 {source.sha256}</p>
                   </div>
                 ))}
               </div>
+              {snapshot && (
+                <div className="rounded-lg bg-muted/20 border p-3 space-y-1 text-xs">
+                  <p className="font-semibold">Hash do conteúdo do snapshot</p>
+                  <p className="break-all font-mono text-[10px] text-muted-foreground">{snapshot.contentHash}</p>
+                  <p className="text-muted-foreground">Unidades: produção em {snapshot.units.production}, produtividade em {snapshot.units.productivity}, área em {snapshot.units.area}.</p>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">
                 A atualização roda em GitHub Actions. Se a CONAB falhar, o último snapshot bom continua publicado.
               </p>

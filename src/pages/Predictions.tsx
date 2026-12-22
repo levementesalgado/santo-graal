@@ -13,11 +13,10 @@ import {
   Loader2
 } from 'lucide-react';
 import {
-} from '@/lib/index';
-import {
   runPredictiveModel,
   analyzeSeasonalTrends,
-  detectAnomalies
+  detectAnomalies,
+  seriesFor
 } from '@/lib/analytics';
 import { PredictionChart, TimeSeriesChart } from '@/components/Charts';
 import {
@@ -46,28 +45,22 @@ export default function Predictions() {
 
   const isLoading = isLoadingAll || isLoadingState;
 
-  const cropFilteredData: ConabRecord[] = useMemo(() => {
-    const base = stateData.filter((d: ConabRecord) => d.crop === selectedCrop);
-
-    return base.length > 0 ? base : stateData;
-  }, [stateData, selectedCrop]);
-
-  const sortedData: ConabRecord[] = useMemo(() =>
-    [...cropFilteredData].sort((a: ConabRecord, b: ConabRecord) => a.year - b.year),
-  [cropFilteredData]);
-
   const availableCrops: string[] = useMemo(() =>
-    Array.from(new Set(allData.map((d: ConabRecord) => d.crop))).sort(),
-  [allData]);
-
+    Array.from(new Set(stateData.map((d: ConabRecord) => d.crop))).sort(),
+  [stateData]);
+  const effectiveCrop = availableCrops.includes(selectedCrop) ? selectedCrop : availableCrops[0] ?? '';
+  const sortedData = useMemo(
+    () => seriesFor(stateData, selectedState, effectiveCrop),
+    [stateData, selectedState, effectiveCrop],
+  );
   const predictions: Prediction[] = useMemo(() => runPredictiveModel(sortedData, horizon), [sortedData, horizon]);
   const trends: SeasonalTrend = useMemo(() => analyzeSeasonalTrends(sortedData), [sortedData]);
-  const anomalies: ConabRecord[] = useMemo(() => detectAnomalies(sortedData), [sortedData]);
+  const anomalies = useMemo(() => detectAnomalies(sortedData), [sortedData]);
 
   const lastPrediction = predictions[predictions.length - 1];
   const firstPrediction = predictions[0];
 
-  const latestYear = useMemo(() => Math.max(...allData.map((d: ConabRecord) => d.year), 0), [allData]);
+  const lastObservedYear = sortedData[sortedData.length - 1]?.year ?? 0;
 
   if (isLoading) {
     return (
@@ -90,7 +83,7 @@ export default function Predictions() {
             Modelagem Preditiva & <span className="text-primary">Projeções de Safra</span>
           </h1>
           <p className="text-muted-foreground max-w-2xl">
-            Algoritmos de suavização exponencial e ajuste de bienalidade aplicados sobre dados reais da CONAB.
+            Ensemble de regressões e suavização sobre a série anual da UF e cultura selecionadas.
           </p>
         </div>
 
@@ -110,7 +103,7 @@ export default function Predictions() {
           <div className="flex flex-col px-3 border-l border-border">
             <label className="text-[10px] uppercase font-bold text-muted-foreground">Cultura</label>
             <select
-              value={selectedCrop}
+              value={effectiveCrop}
               onChange={(e) => setSelectedCrop(e.target.value)}
               className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
             >
@@ -137,21 +130,21 @@ export default function Predictions() {
       <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springTransition, delay: 0.1 }}>
           <MetricsCard
-            metric={`Produção Estimada ${latestYear + 1}`}
+            metric={`Produção Estimada ${firstPrediction?.targetYear ?? "sem série"}`}
             value={firstPrediction?.predictedValue || 0}
             unit="mil toneladas"
             trend={firstPrediction?.growthRate > 0 ? 'up' : 'down'}
-            subtitle={`Crescimento de ${firstPrediction?.growthRate.toFixed(2) ?? '0'}%`}
+            subtitle={`Variação de ${firstPrediction?.growthRate.toFixed(2) ?? "0"}% vs. ${lastObservedYear}`}
           />
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springTransition, delay: 0.2 }}>
           <MetricsCard
-            metric="Confiança do Modelo"
+            metric="Índice de Ajuste"
             value={(firstPrediction?.confidenceScore || 0) * 100}
-            unit="%"
+            unit="/100"
             trend="stable"
-            subtitle="Algoritmo Holt-Winters"
+            subtitle="R² e concordância do ensemble, não é acurácia"
           />
         </motion.div>
 
@@ -161,17 +154,17 @@ export default function Predictions() {
             value={trends.volatility}
             unit="%"
             trend={trends.isCyclic ? 'up' : 'stable'}
-            subtitle={trends.isCyclic ? "Ciclo Bienal Forte" : "Produção Estável"}
+            subtitle={`RMS das variações anuais em ${trends.observations} observações`}
           />
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springTransition, delay: 0.4 }}>
           <MetricsCard
-            metric="Anomali"
+            metric="Anomalias"
             value={anomalies.length}
             unit="eventos"
             trend={anomalies.length > 2 ? 'up' : 'stable'}
-            subtitle="Desvios de Safra (IQR)"
+            subtitle="Fora do IQR dos resíduos da tendência"
           />
         </motion.div>
       </section>
@@ -190,7 +183,7 @@ export default function Predictions() {
               </div>
               <div>
                 <h3 className="font-bold">Curva de Projeção Temporal</h3>
-                <p className="text-xs text-muted-foreground">{selectedState} — {selectedCrop} | Dados reais CONAB</p>
+                <p className="text-xs text-muted-foreground">{selectedState} e {effectiveCrop}, {trends.observations} anos observados</p>
               </div>
             </div>
             <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase py-1 px-2 bg-primary/20 text-primary rounded-full">
@@ -199,7 +192,7 @@ export default function Predictions() {
             </span>
           </div>
           <div className="flex-1 p-6 min-h-[400px]">
-            <PredictionChart data={sortedData} showPredictions={true} />
+            <PredictionChart data={sortedData} selectedState={selectedState} horizon={horizon} showPredictions={true} />
           </div>
         </motion.div>
 
@@ -222,14 +215,14 @@ export default function Predictions() {
               ))}
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed italic">
-              *Regressão linear ponderada com fator de amortecimento sazonal aplicado a dados históricos reais.
+              Ensemble de regressão linear, polinomial, média móvel exponencial e ARIMA simplificado. A faixa é a dispersão dos modelos, não intervalo de confiança.
             </p>
           </div>
 
           <InsightCard
             title="Análise de Cenários"
             description={`Baseado nos dados históricos de ${selectedState}, o modelo aponta tendência ${trends.trendDirection.toLowerCase()} com volatilidade de ${trends.volatility.toFixed(1)}%.`}
-            technicalNote="IC 95% | RMSE aplicado."
+            technicalNote="Sem validação fora da amostra nesta página. Trate como cenário, não promessa."
             icon={Info}
           />
 
@@ -249,12 +242,12 @@ export default function Predictions() {
 
       <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <RecommendationPanel
-          title="Recomendações Estratégicas para Safra Alta"
+          title="Como ler esta projeção"
           recommendations={[
-            "Otimização da logística de colheita para evitar gargalos no próximo pico.",
-            "Planejamento de hedge financeiro para proteção contra volatilidade de preços.",
-            "Investimento em capacidade de secagem e armazenamento antecipado.",
-            "Análise de fertilidade para reposição massiva pós-safra recorde."
+            `A série usa ${trends.observations} observações anuais de ${effectiveCrop} em ${selectedState}, até ${lastObservedYear}.`,
+            `CAGR histórico da série: ${trends.cagr >= 0 ? '+' : ''}${trends.cagr.toFixed(2)}% ao ano.`,
+            'A faixa exibida vem da dispersão entre modelos do ensemble e do R². Não é intervalo de confiança de 95%.',
+            'Clima, preço, área plantada e política agrícola não entram no snapshot nem no modelo.'
           ]}
         />
 
@@ -275,7 +268,7 @@ export default function Predictions() {
                 <span className="font-bold">{p.targetYear}</span>
                 <div className="text-right">
                   <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
-                  <div className="text-[10px] text-primary">↑ {p.growthRate.toFixed(1)}% | {(p.confidenceScore * 100).toFixed(0)}% conf.</div>
+                  <div className="text-[10px] text-primary">{p.growthRate >= 0 ? "↑" : "↓"} {p.growthRate.toFixed(1)}% | índice {(p.confidenceScore * 100).toFixed(0)}/100</div>
                 </div>
               </div>
             ))}
@@ -288,7 +281,7 @@ export default function Predictions() {
           <ShieldCheck className="w-4 h-4" />
           <span>Snapshot SQLite atualizado em GitHub Actions — CONAB Open Data</span>
         </div>
-        <p>© {latestYear} CONAB Precision Analysis</p>
+        <p>Último ano observado da série: {lastObservedYear}</p>
       </footer>
     </div>
   );
