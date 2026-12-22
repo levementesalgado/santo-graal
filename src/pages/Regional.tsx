@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import {
   calculateEfficiencyMatrix,
-  generateRegionalRecommendations
+  generateRegionalRecommendations,
+  referenceYear
 } from '@/lib/analytics';
 import {
   RegionalBarChart,
@@ -37,10 +38,24 @@ const springProps = {
 export default function Regional() {
   const [selectedRegion, setSelectedRegion] = useState<string>('TODAS');
   const [selectedState, setSelectedState] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [selectedCrop, setSelectedCrop] = useState<string>('TODAS');
 
   const { data: allData = [] as ConabRecord[], isLoading } = useAllConabData();
 
-  const efficiencyMatrix: EfficiencyEntry[] = useMemo(() => calculateEfficiencyMatrix(allData), [allData]);
+  const refYear = useMemo(() => referenceYear(allData), [allData]);
+  const availableYears = useMemo(() => [...new Set(allData.map(d => d.year))].sort((a, b) => b - a), [allData]);
+  const availableCrops = useMemo(() => ['TODAS', ...[...new Set(allData.map(d => d.crop))].sort()], [allData]);
+  const effectiveYear = selectedYear ?? refYear;
+  const cropFilter = selectedCrop === 'TODAS' ? undefined : selectedCrop;
+  const scopedData = useMemo(
+    () => cropFilter ? allData.filter(d => d.crop === cropFilter) : allData,
+    [allData, cropFilter],
+  );
+  const efficiencyMatrix: EfficiencyEntry[] = useMemo(
+    () => calculateEfficiencyMatrix(allData, effectiveYear, cropFilter),
+    [allData, effectiveYear, cropFilter],
+  );
 
   const regions: string[] = ['TODAS', 'NORTE', 'NORDESTE', 'CENTRO-OESTE', 'SUDESTE', 'SUL'];
 
@@ -56,8 +71,8 @@ export default function Regional() {
 
   const recommendations: string[] = useMemo(() => {
     if (!selectedState) return [];
-    return generateRegionalRecommendations(selectedState, allData);
-  }, [selectedState, allData]);
+    return generateRegionalRecommendations(selectedState, allData, cropFilter, effectiveYear);
+  }, [selectedState, allData, cropFilter, effectiveYear]);
 
   if (isLoading) {
     return (
@@ -80,11 +95,21 @@ export default function Regional() {
             Análise Regional de Performance
           </motion.h1>
           <p className="text-muted-foreground mt-1">
-            Monitoramento de eficiência produtiva e diagnóstico geo-econômico por UF (Dados CONAB).
+            Produtividade ponderada por UF no ano e cultura selecionados. Sem cultura, o índice também reflete a composição da pauta.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-semibold text-muted-foreground">Ano
+            <select value={effectiveYear} onChange={e => setSelectedYear(Number(e.target.value))} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+              {availableYears.map(year => <option key={year} value={year}>{year}{year > refYear ? ' (parcial)' : ''}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-muted-foreground">Cultura
+            <select value={selectedCrop} onChange={e => setSelectedCrop(e.target.value)} className="ml-2 rounded-full border border-border bg-card px-3 py-2 text-xs font-semibold">
+              {availableCrops.map(crop => <option key={crop} value={crop}>{crop === 'TODAS' ? 'Todas' : crop}</option>)}
+            </select>
+          </label>
           {regions.map((region) => (
             <button
               key={region}
@@ -130,7 +155,7 @@ export default function Regional() {
 
                 <div className="space-y-3">
                   <div className="flex justify-between items-end">
-                    <span className="text-xs text-muted-foreground">Produtividade</span>
+                    <span className="text-xs text-muted-foreground">Produtividade ponderada em {effectiveYear}</span>
                     <span className="font-mono font-bold">{item.avgProductivity.toLocaleString()} <small className="font-sans text-[10px]">kg/ha</small></span>
                   </div>
                   <div className="w-full bg-muted rounded-full h-1.5">
@@ -167,7 +192,7 @@ export default function Regional() {
                   <h2 className="text-xl font-bold">Evolução e Produtividade</h2>
                 </div>
                 <div className="h-[400px] w-full">
-                  <RegionalBarChart data={allData} />
+                  <RegionalBarChart data={scopedData} selectedYear={effectiveYear} />
                 </div>
               </Card>
             </TabsContent>
@@ -179,7 +204,7 @@ export default function Regional() {
                   <h2 className="text-xl font-bold">Correlação Produção x Eficiência</h2>
                 </div>
                 <div className="h-[400px] w-full">
-                  <ProductivityScatter data={allData} />
+                  <ProductivityScatter data={scopedData} />
                 </div>
               </Card>
             </TabsContent>
@@ -190,7 +215,7 @@ export default function Regional() {
               <Info className="w-5 h-5 text-primary" />
               <h2 className="text-xl font-bold">Tabela Detalhada de Performance</h2>
             </div>
-            <MetricsTable data={allData} />
+            <MetricsTable data={allData} year={effectiveYear} crop={cropFilter} />
           </Card>
         </div>
 
@@ -242,9 +267,9 @@ export default function Regional() {
                     <div className="mt-6 p-4 bg-secondary/10 rounded-xl border border-secondary/20">
                       <h4 className="text-[10px] font-bold uppercase text-secondary mb-2 tracking-widest">Modelo Matemático Aplicado</h4>
                       <div className="space-y-1 font-mono text-[11px] text-secondary">
-                        <p>E_{activeStateData.state} = P_y / P_avg</p>
-                        <p>N_ha = P_y * 0.12</p>
-                        <p className="text-muted-foreground italic mt-2">Regressão linear de múltiplos períodos</p>
+                        <p>Produtividade ponderada = produção / área x 1000</p>
+                        <p>Índice relativo = produtividade da UF / produtividade nacional ponderada</p>
+                        <p className="text-muted-foreground italic mt-2">Mesmo ano e mesmo recorte de cultura nos dois lados.</p>
                       </div>
                     </div>
                   </div>
@@ -283,7 +308,7 @@ export default function Regional() {
         <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
           <div className="space-y-1">
             <h2 className="text-2xl font-bold">Matriz de Intensidade Temporal</h2>
-            <p className="text-muted-foreground text-sm">Visão panorâmica de produtividade histórica por estado.</p>
+            <p className="text-muted-foreground text-sm">Produtividade ponderada histórica por UF, no recorte de cultura selecionado.</p>
           </div>
           <div className="flex gap-4 items-center">
             <div className="flex items-center gap-2">
@@ -302,7 +327,7 @@ export default function Regional() {
         </div>
 
         <div className="h-[450px] w-full min-w-0 max-w-full overflow-hidden bg-card/50 rounded-xl">
-          <EfficiencyHeatmap data={allData} />
+          <EfficiencyHeatmap data={scopedData} />
         </div>
       </Card>
     </div>

@@ -1,7 +1,7 @@
 import { assetUrl } from '@/lib/base'
 import type { ConabFilters, ConabRecord, ConabSnapshot } from '@/types'
 
-const SNAPSHOT_PATH = 'data/conab-snapshot.json'
+export const SNAPSHOT_PATH = 'data/conab-snapshot.json'
 export const SQLITE_PATH = 'data/conab.sqlite'
 
 export function snapshotUrl(path = SNAPSHOT_PATH): string {

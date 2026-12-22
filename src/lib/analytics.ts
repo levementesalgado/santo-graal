@@ -1,102 +1,236 @@
 import type { ConabRecord, Prediction, EfficiencyEntry, SeasonalTrend } from '@/types'
 import { ensemblePredict } from './ml'
 
-export const runPredictiveModel = (data: ConabRecord[], horizon: number = 3): Prediction[] => {
-  const sorted = [...data].sort((a, b) => a.year - b.year)
-  const values = sorted.map(d => d.production)
-  const years = data.map(d => d.year)
-  const lastYear = Math.max(...years, 0)
-
-  const mlPredictions = ensemblePredict(values, horizon, lastYear)
-
-  return mlPredictions.map((pred, idx) => {
-    const targetYear = lastYear + idx + 1
-    const isArabica = data[0]?.crop.toLowerCase().includes('arábica')
-    const biennialFactor = isArabica ? (targetYear % 2 === 0 ? 1.15 : 0.85) : 1.0
-    const adjustedValue = pred.predictedValue * biennialFactor
-
-    return {
-      targetYear,
-      predictedValue: adjustedValue,
-      lowerBound: pred.lowerBound * biennialFactor,
-      upperBound: pred.upperBound * biennialFactor,
-      growthRate: pred.growthRate,
-      confidenceScore: pred.confidenceScore,
-      equations: [
-        ...pred.models.slice(0, 2),
-        `B_f = ${biennialFactor.toFixed(2)} (Ajuste Safra ${targetYear % 2 === 0 ? 'Alta' : 'Baixa'})`,
-        `Ŷ_adj = Ŷ × B_f`,
-      ],
-    }
-  })
+export interface AggregateRecord extends ConabRecord {
+  recordCount: number
+  cropCount: number
 }
 
-export const calculateEfficiencyMatrix = (data: ConabRecord[]): EfficiencyEntry[] => {
-  const latestYear = Math.max(...data.map(d => d.year), 0)
-  const currentData = data.filter(d => d.year === latestYear)
-  const avgNationalProd = currentData.reduce((acc, curr) => acc + curr.productivity, 0) / (currentData.length || 1)
+export function weightedProductivity(data: ConabRecord[]): number {
+  const withArea = data.filter(d => d.area > 0)
+  const area = withArea.reduce((sum, d) => sum + d.area, 0)
+  if (area <= 0) return 0
+  // production: mil toneladas; area: mil hectares. Ratio x 1000 = kg/ha.
+  return (withArea.reduce((sum, d) => sum + d.production, 0) / area) * 1000
+}
 
-  return currentData
-    .map(d => {
-      const efficiencyIndex = d.productivity / avgNationalProd
-      const historicalStateData = data.filter(h => h.state === d.state)
-      const anomalies = detectAnomalies(historicalStateData).length
+function aggregateGroup(
+  data: ConabRecord[],
+  identity: Partial<ConabRecord>,
+): AggregateRecord {
+  const crops = new Set(data.map(d => d.crop))
+  return {
+    id: identity.id ?? data.map(d => d.id).join('+'),
+    year: identity.year ?? data[0]?.year ?? 0,
+    season: identity.season ?? String(identity.year ?? data[0]?.year ?? ''),
+    state: identity.state ?? 'BR',
+    region: identity.region ?? 'BRASIL',
+    crop: identity.crop ?? (crops.size === 1 ? [...crops][0] : `${crops.size} culturas`),
+    production: data.reduce((sum, d) => sum + d.production, 0),
+    productivity: weightedProductivity(data),
+    area: data.reduce((sum, d) => sum + d.area, 0),
+    timestamp: data[0]?.timestamp ?? '',
+    sourceId: identity.sourceId,
+    recordCount: data.length,
+    cropCount: crops.size,
+  }
+}
+
+export function aggregateByYear(data: ConabRecord[]): AggregateRecord[] {
+  const groups = new Map<number, ConabRecord[]>()
+  data.forEach(record => groups.set(record.year, [...(groups.get(record.year) ?? []), record]))
+  return [...groups.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([year, records]) => aggregateGroup(records, { id: `ano-${year}`, year }))
+}
+
+export function aggregateByStateYear(data: ConabRecord[]): AggregateRecord[] {
+  const groups = new Map<string, ConabRecord[]>()
+  data.forEach(record => {
+    const key = `${record.year}|${record.state}`
+    groups.set(key, [...(groups.get(key) ?? []), record])
+  })
+  return [...groups.values()]
+    .map(records => aggregateGroup(records, {
+      id: `uf-${records[0].state}-${records[0].year}`,
+      year: records[0].year,
+      state: records[0].state,
+      region: records[0].region,
+    }))
+    .sort((a, b) => a.year - b.year || a.state.localeCompare(b.state))
+}
+
+export function seriesFor(data: ConabRecord[], state?: string, crop?: string): AggregateRecord[] {
+  return aggregateByYear(data.filter(record =>
+    (!state || record.state === state) && (!crop || record.crop === crop),
+  )).map(record => ({
+    ...record,
+    state: state ?? record.state,
+    crop: crop ?? record.crop,
+  }))
+}
+
+/**
+ * Latest year with broad coverage. The snapshot can contain a partial next
+ * season (for example only wheat in 2027); using it as the national reference
+ * would silently compare a fragment with complete years.
+ */
+export function referenceYear(data: ConabRecord[]): number {
+  if (data.length === 0) return 0
+  const byYear = new Map<number, ConabRecord[]>()
+  data.forEach(record => byYear.set(record.year, [...(byYear.get(record.year) ?? []), record]))
+  const broadYears = [...byYear.entries()]
+    .filter(([, records]) => records.length >= 50 && new Set(records.map(r => r.crop)).size >= 5)
+    .map(([year]) => year)
+  return broadYears.length > 0 ? Math.max(...broadYears) : Math.max(...byYear.keys())
+}
+
+export function summarizeRecords(data: ConabRecord[]) {
+  const stateTotals = new Map<string, number>()
+  data.forEach(record => stateTotals.set(record.state, (stateTotals.get(record.state) ?? 0) + record.production))
+  const leader = [...stateTotals.entries()].sort((a, b) => b[1] - a[1])[0]
+  return {
+    production: data.reduce((sum, d) => sum + d.production, 0),
+    area: data.reduce((sum, d) => sum + d.area, 0),
+    productivity: weightedProductivity(data),
+    leaderState: leader?.[0] ?? 'N/A',
+    leaderProduction: leader?.[1] ?? 0,
+    recordCount: data.length,
+    cropCount: new Set(data.map(d => d.crop)).size,
+    stateCount: new Set(data.map(d => d.state)).size,
+  }
+}
+
+export const runPredictiveModel = (data: ConabRecord[], horizon: number = 3): Prediction[] => {
+  const annual = aggregateByYear(data).filter(d => d.production > 0)
+  if (annual.length < 3) return []
+  const lastYear = annual[annual.length - 1].year
+  return ensemblePredict(annual.map(d => d.production), horizon, lastYear).map(pred => ({
+    targetYear: pred.targetYear,
+    predictedValue: pred.predictedValue,
+    lowerBound: pred.lowerBound,
+    upperBound: pred.upperBound,
+    growthRate: pred.growthRate,
+    confidenceScore: pred.confidenceScore,
+    equations: pred.models,
+  }))
+}
+
+export const calculateEfficiencyMatrix = (
+  data: ConabRecord[],
+  year: number = referenceYear(data),
+  crop?: string,
+): EfficiencyEntry[] => {
+  const selected = data.filter(d => d.year === year && (!crop || d.crop === crop))
+  const byState = aggregateByStateYear(selected)
+  const nationalProductivity = weightedProductivity(selected)
+  const previousByState = new Map(
+    aggregateByStateYear(data.filter(d => d.year === year - 1 && (!crop || d.crop === crop)))
+      .map(entry => [entry.state, entry]),
+  )
+
+  return byState
+    .map(entry => {
+      const history = seriesFor(data, entry.state, crop)
+      const previous = previousByState.get(entry.state)
       return {
-        state: d.state,
-        region: d.region,
-        avgProductivity: d.productivity,
-        totalProduction: d.production,
-        efficiencyIndex,
+        state: entry.state,
+        region: entry.region,
+        year,
+        crop: crop ?? 'Todas as culturas',
+        avgProductivity: entry.productivity,
+        totalProduction: entry.production,
+        totalArea: entry.area,
+        recordCount: entry.recordCount,
+        cropCount: entry.cropCount,
+        efficiencyIndex: nationalProductivity > 0 ? entry.productivity / nationalProductivity : 0,
+        productivityChange: previous && previous.productivity > 0
+          ? ((entry.productivity - previous.productivity) / previous.productivity) * 100
+          : null,
         rank: 0,
-        anomaliesDetected: anomalies,
+        anomaliesDetected: detectAnomalies(history).length,
       }
     })
-    .sort((a, b) => b.efficiencyIndex - a.efficiencyIndex)
+    .sort((a, b) => b.avgProductivity - a.avgProductivity)
     .map((item, index) => ({ ...item, rank: index + 1 }))
 }
 
-export const generateRegionalRecommendations = (state: string, data: ConabRecord[]): string[] => {
-  const stateLatest = data.filter(d => d.state === state).sort((a, b) => b.year - a.year)[0]
-  if (!stateLatest) return ['Dados insuficientes para análise regional.']
-
-  const recommendations: string[] = []
-  const yieldPerArea = stateLatest.production / stateLatest.area
-
-  if (yieldPerArea < 20) {
-    recommendations.push(`[ALERTA] Baixa densidade produtiva em ${state}. Recomendado adensamento de plantio e renovação genética.`)
+export const generateRegionalRecommendations = (
+  state: string,
+  data: ConabRecord[],
+  crop?: string,
+  year: number = referenceYear(data),
+): string[] => {
+  const entry = calculateEfficiencyMatrix(data, year, crop).find(item => item.state === state)
+  if (!entry) return [`Sem registros de ${crop ?? 'culturas'} para ${state} em ${year}.`]
+  const scope = crop ?? 'o conjunto de culturas do snapshot'
+  const recommendations = [
+    `${state} ocupa a posição ${entry.rank} em produtividade ponderada de ${scope} em ${year}, com índice ${entry.efficiencyIndex.toFixed(2)}x frente à média nacional ponderada.`,
+  ]
+  if (entry.productivityChange !== null) {
+    recommendations.push(
+      `A produtividade ponderada variou ${entry.productivityChange >= 0 ? '+' : ''}${entry.productivityChange.toFixed(1)}% em relação a ${year - 1}, no mesmo recorte.`,
+    )
   }
-  if (stateLatest.region === 'NORTE' || stateLatest.region === 'NORDESTE') {
-    recommendations.push('Investimento em sistemas de irrigação por gotejamento para mitigar estresse hídrico severo.')
+  if (entry.anomaliesDetected > 0) {
+    recommendations.push(
+      `A série anual tem ${entry.anomaliesDetected} ponto(s) fora do intervalo interquartil dos resíduos da tendência. Confira safra, cobertura e revisão da fonte antes de interpretar como quebra estrutural.`,
+    )
+  } else {
+    recommendations.push('Nenhum ponto da série anual ficou fora do intervalo interquartil dos resíduos da tendência.')
   }
-  if (stateLatest.productivity > 3000) {
-    recommendations.push('Alta performance detectada. Focar em certificações de cafés especiais e rastreabilidade para agregação de valor.')
+  if (!crop) {
+    recommendations.push('Como o recorte mistura culturas, a produtividade ponderada também reflete a composição da pauta de cada UF. Para comparar eficiência agronômica, selecione uma cultura.')
   }
-  const nitroNeed = (stateLatest.productivity * 0.12).toFixed(2)
-  recommendations.push(`Cálculo de Reposição Nutricional: Estimado ${nitroNeed}kg de N/ha para manter patamar produtivo.`)
   return recommendations
 }
 
 export const analyzeSeasonalTrends = (data: ConabRecord[]): SeasonalTrend => {
-  const sorted = [...data].sort((a, b) => a.year - b.year)
-  const changes: number[] = sorted.map((d, i) => {
-    if (i === 0) return 0
-    return ((d.production - sorted[i - 1].production) / sorted[i - 1].production) * 100
-  })
-  const avgVolatility = Math.sqrt(changes.reduce((sq, n) => sq + n * n, 0) / changes.length)
+  const annual = aggregateByYear(data).filter(d => d.production > 0)
+  const changes: number[] = []
+  for (let i = 1; i < annual.length; i += 1) {
+    if (annual[i].year === annual[i - 1].year + 1 && annual[i - 1].production > 0) {
+      changes.push(((annual[i].production - annual[i - 1].production) / annual[i - 1].production) * 100)
+    }
+  }
+  const volatility = changes.length > 0
+    ? Math.sqrt(changes.reduce((sum, change) => sum + change * change, 0) / changes.length)
+    : 0
+  const first = annual[0]
+  const last = annual[annual.length - 1]
+  const span = first && last ? last.year - first.year : 0
+  const cagr = first && last && span > 0 && first.production > 0
+    ? (Math.pow(last.production / first.production, 1 / span) - 1) * 100
+    : 0
+  const signChanges = changes.slice(1).filter((change, i) => Math.sign(change) !== Math.sign(changes[i])).length
   return {
-    volatility: avgVolatility,
-    trendDirection: changes[changes.length - 1] > 0 ? 'Crescente' : 'Decrescente',
-    isCyclic: avgVolatility > 15,
+    volatility,
+    cagr,
+    observations: annual.length,
+    changes: changes.length,
+    trendDirection: cagr > 0.5 ? 'Crescente' : cagr < -0.5 ? 'Decrescente' : 'Estável',
+    isCyclic: changes.length >= 6 && signChanges / Math.max(changes.length - 1, 1) >= 0.6,
   }
 }
 
-export const detectAnomalies = (data: ConabRecord[]): ConabRecord[] => {
-  if (data.length < 4) return []
-  const values = data.map(d => d.production).sort((a, b) => a - b)
-  const q1 = values[Math.floor(values.length * 0.25)]
-  const q3 = values[Math.floor(values.length * 0.75)]
+export const detectAnomalies = (data: ConabRecord[]): AggregateRecord[] => {
+  const annual = aggregateByYear(data).filter(d => d.production > 0)
+  if (annual.length < 8) return []
+  const x = annual.map(d => d.year)
+  const y = annual.map(d => d.production)
+  const meanX = x.reduce((a, b) => a + b, 0) / x.length
+  const meanY = y.reduce((a, b) => a + b, 0) / y.length
+  const denominator = x.reduce((sum, value) => sum + (value - meanX) ** 2, 0)
+  const slope = denominator > 0
+    ? x.reduce((sum, value, i) => sum + (value - meanX) * (y[i] - meanY), 0) / denominator
+    : 0
+  const intercept = meanY - slope * meanX
+  const residuals = annual.map(d => d.production - (slope * d.year + intercept))
+  const sorted = [...residuals].sort((a, b) => a - b)
+  const quantile = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]
+  const q1 = quantile(0.25)
+  const q3 = quantile(0.75)
   const iqr = q3 - q1
-  const lowerBound = q1 - 1.5 * iqr
-  const upperBound = q3 + 1.5 * iqr
-  return data.filter(d => d.production < lowerBound || d.production > upperBound)
+  if (iqr <= 0) return []
+  return annual.filter((_, i) => residuals[i] < q1 - 1.5 * iqr || residuals[i] > q3 + 1.5 * iqr)
 }

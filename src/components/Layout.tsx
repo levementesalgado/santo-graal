@@ -3,13 +3,12 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, BarChart3, Map, BrainCircuit, Database,
-  Menu, X, Search, Cpu, Terminal, Layers
+  Menu, X, Cpu, Terminal, Layers
 } from 'lucide-react';
 import { ROUTE_PATHS } from '@/lib/index';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useConabSnapshot } from '@/hooks/useConabData';
 
 interface NavItem {
   path: string;
@@ -34,6 +33,7 @@ export function Layout({ children }: LayoutProps) {
   const [headerHeight, setHeaderHeight] = useState(0);
   const headerRef = useRef<HTMLHeadElement>(null);
   const location = useLocation();
+  const { data: snapshot } = useConabSnapshot();
 
   useEffect(() => {
     const updateHeight = () => { if (headerRef.current) setHeaderHeight(headerRef.current.offsetHeight); };
@@ -54,7 +54,7 @@ export function Layout({ children }: LayoutProps) {
           </div>
           <div className="flex flex-col">
             <span className="font-bold text-sidebar-foreground leading-tight tracking-tight text-lg">AgroPrecision</span>
-            <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">CONAB Engine v4.0</span>
+            <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Snapshot CONAB em SQLite</span>
           </div>
         </div>
 
@@ -80,9 +80,9 @@ export function Layout({ children }: LayoutProps) {
                 <Layers className="w-4 h-4 text-secondary-foreground" />
               </div>
               <div className="flex flex-col">
-                <span className="text-xs font-semibold">Status do Sistema</span>
-                <span className="text-[10px] text-primary flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse" /> Operacional
+                <span className="text-xs font-semibold">Snapshot publicado</span>
+                <span className="text-[10px] text-primary">
+                  {snapshot ? `${snapshot.records.length.toLocaleString('pt-BR')} registros` : 'Carregando dados'}
                 </span>
               </div>
             </div>
@@ -98,29 +98,11 @@ export function Layout({ children }: LayoutProps) {
               <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setIsMobileMenuOpen(true)}>
                 <Menu className="w-6 h-6" />
               </Button>
-              <div className="relative max-w-md w-full hidden md:block">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input placeholder="Pesquisar safras, estados ou modelos..." className="pl-10 bg-muted/30 border-none focus-visible:ring-primary rounded-xl" />
+              <div className="hidden md:block text-sm text-muted-foreground">
+                {snapshot
+                  ? `${snapshot.records.length.toLocaleString('pt-BR')} registros da CONAB, snapshot de ${new Date(snapshot.generatedAt).toLocaleString('pt-BR')}`
+                  : 'Carregando snapshot da CONAB'}
               </div>
-            </div>
-            <div className="hidden sm:flex items-center gap-2 mr-4">
-              <Select defaultValue="2026">
-                <SelectTrigger className="w-[100px] bg-muted/30 border-none rounded-lg h-9"><SelectValue placeholder="Ano" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="2026">2026</SelectItem>
-                  <SelectItem value="2025">2025</SelectItem>
-                  <SelectItem value="2024">2024</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select defaultValue="nacional">
-                <SelectTrigger className="w-[140px] bg-muted/30 border-none rounded-lg h-9"><SelectValue placeholder="Região" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="nacional">Nacional</SelectItem>
-                  <SelectItem value="sudeste">Sudeste</SelectItem>
-                  <SelectItem value="sul">Sul</SelectItem>
-                  <SelectItem value="centro-oeste">Centro-Oeste</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
           </div>
         </header>
@@ -136,7 +118,7 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-primary" />
-                <span className="font-mono text-xs font-medium tracking-tight">DATA_ANALYTICS_CORE_v4.2.1_STABLE</span>
+                <span className="font-mono text-xs font-medium tracking-tight">SANTO_GRAAL_SNAPSHOT_SQLITE</span>
               </div>
               <p className="text-xs text-muted-foreground max-w-sm">
                 Plataforma avançada de análise preditiva agrícola baseada nos dados consolidados da CONAB.
@@ -144,18 +126,16 @@ export function Layout({ children }: LayoutProps) {
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-8 text-xs font-mono">
-              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Latência de Cálculo</span><span className="font-bold">12.4ms</span></div>
-              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Integridade dos Dados</span><span className="text-primary font-bold">99.98%</span></div>
-              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Última Extração</span><span className="font-bold">21-02-2026 02:33</span></div>
+              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Registros</span><span className="font-bold">{snapshot?.records.length.toLocaleString('pt-BR') ?? '—'}</span></div>
+              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Hash do conteúdo</span><span className="font-bold">{snapshot ? snapshot.contentHash.slice(0, 12) : '—'}</span></div>
+              <div className="flex flex-col gap-1"><span className="text-muted-foreground uppercase">Snapshot gerado</span><span className="font-bold">{snapshot ? new Date(snapshot.generatedAt).toLocaleString('pt-BR') : '—'}</span></div>
             </div>
           </div>
           <div className="mt-8 pt-8 border-t border-border flex flex-col sm:flex-row justify-between items-center gap-4">
-            <span className="text-xs text-muted-foreground font-medium">© {new Date().getFullYear()} AgroPrecision CONAB Intelligence. Todos os direitos reservados.</span>
-            <div className="flex items-center gap-6 text-xs text-muted-foreground">
-              <a href="#" className="hover:text-primary transition-colors">Termos de Uso</a>
-              <a href="#" className="hover:text-primary transition-colors">API Documentation</a>
-              <a href="#" className="hover:text-primary transition-colors">Privacidade</a>
-            </div>
+            <span className="text-xs text-muted-foreground font-medium">Fonte dos dados: CONAB. Snapshot SQLite publicado por GitHub Actions.</span>
+            <NavLink to={ROUTE_PATHS.DATA_MANAGEMENT} className="text-xs text-muted-foreground hover:text-primary transition-colors">
+              Fontes, hash e downloads
+            </NavLink>
           </div>
         </footer>
       </div>

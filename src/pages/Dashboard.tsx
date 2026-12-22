@@ -1,12 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, Map, Zap, BarChart3, Layers, ChevronRight, Activity, Target, Loader2 } from 'lucide-react';
-import { ROUTE_PATHS, generateRecommendations } from '@/lib/index';
+import { TrendingUp, Map as MapIcon, Zap, BarChart3, Layers, ChevronRight, Activity, Target, Loader2 } from 'lucide-react';
+import { ROUTE_PATHS } from '@/lib/index';
 import { TimeSeriesChart, EfficiencyHeatmap, RegionalBarChart } from '@/components/Charts';
 import { MetricsCard, AnomalyAlert, InsightCard, RecommendationPanel } from '@/components/Analytics';
 import { FilterPanel } from '@/components/Filters';
 import { Link } from 'react-router-dom';
-import { useAllConabData, useFilteredConabData, useAvailableYears, useAvailableStates } from '@/hooks/useConabData';
+import { useAllConabData, useFilteredConabData, useAvailableYears, useAvailableStates, useConabSnapshot } from '@/hooks/useConabData';
+import { aggregateByYear, analyzeSeasonalTrends, detectAnomalies, referenceYear, summarizeRecords } from '@/lib/analytics';
 import type { ConabRecord, ConabFilters } from '@/types';
 
 const Dashboard = () => {
@@ -18,21 +19,34 @@ const Dashboard = () => {
   const { data: filteredData = [] as ConabRecord[], isLoading: isLoadingFiltered } = useFilteredConabData(filters);
   const { data: availableYears = [] as number[] } = useAvailableYears();
   const { data: availableStates = [] as string[] } = useAvailableStates();
+  const { data: snapshot } = useConabSnapshot();
 
   const isLoading = isLoadingAll || isLoadingFiltered;
-  const activeData: ConabRecord[] = (filters.years.length === 0 && filters.states.length === 0 && filters.crops.length === 0) ? allData : filteredData;
+  const hasFilters = filters.years.length > 0 || filters.states.length > 0 || filters.crops.length > 0;
+  const refYear = useMemo(() => referenceYear(allData), [allData]);
+  const activeData: ConabRecord[] = useMemo(() => {
+    if (!hasFilters) return allData.filter(d => d.year === refYear);
+    if (filters.years.length > 0) return filteredData;
+    return filteredData.filter(d => d.year === refYear);
+  }, [allData, filteredData, filters.years.length, hasFilters, refYear]);
+  const periodLabel = filters.years.length > 0
+    ? filters.years.slice().sort((a, b) => a - b).join(', ')
+    : String(refYear);
 
   const stats = useMemo(() => {
-    const totalProduction = activeData.reduce((acc: number, curr: ConabRecord) => acc + curr.production, 0);
-    const avgProductivity = activeData.length > 0 ? activeData.reduce((acc: number, curr: ConabRecord) => acc + curr.productivity, 0) / activeData.length : 0;
-    const totalArea = activeData.reduce((acc: number, curr: ConabRecord) => acc + curr.area, 0);
-    const stateTotals = activeData.reduce((acc: Record<string, number>, curr: ConabRecord) => { acc[curr.state] = (acc[curr.state] || 0) + curr.production; return acc; }, {} as Record<string, number>);
-    const leaderEntry = Object.entries(stateTotals).sort((a, b) => b[1] - a[1])[0];
-    const leader = leaderEntry?.[0] || 'N/A';
-    const leaderValue = leaderEntry?.[1] || 0;
-    const lastSync = activeData[0]?.timestamp ? new Date(activeData[0].timestamp).toLocaleString('pt-BR') : '—';
-    return { totalProduction, avgProductivity, totalArea, leader, leaderValue, lastSync };
+    const summary = summarizeRecords(activeData);
+    const lastSync = snapshot ? new Date(snapshot.generatedAt).toLocaleString('pt-BR') : '—';
+    return { ...summary, lastSync };
+  }, [activeData, snapshot]);
+
+  const nationalTrend = useMemo(() => analyzeSeasonalTrends(allData.filter(d => d.year > refYear - 10 && d.year <= refYear)), [allData, refYear]);
+  const nationalAnomalies = useMemo(() => detectAnomalies(allData.filter(d => d.year <= refYear)), [allData, refYear]);
+  const topCrop = useMemo(() => {
+    const totals = new Map<string, number>();
+    activeData.forEach(d => totals.set(d.crop, (totals.get(d.crop) ?? 0) + d.production));
+    return [...totals.entries()].sort((a, b) => b[1] - a[1])[0];
   }, [activeData]);
+  const annualCoverage = useMemo(() => aggregateByYear(allData), [allData]);
 
   return (
     <div className="min-h-screen bg-background p-6 lg:p-10 space-y-8">
@@ -41,12 +55,12 @@ const Dashboard = () => {
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-3">
             <Activity className="text-primary h-8 w-8" /> Painel de Monitoramento CONAB
           </h1>
-          <p className="text-muted-foreground font-medium">Análise multidimensional de safras, produtividade e modelagem preditiva de alta precisão.</p>
+          <p className="text-muted-foreground font-medium">Análise de safras e produtividade a partir do snapshot SQLite da CONAB.</p>
         </motion.div>
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
           className="flex items-center gap-3 bg-card p-2 rounded-2xl border border-border shadow-sm">
           <div className="px-4 py-2 border-r border-border">
-            <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Última Atualização</p>
+            <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Snapshot gerado</p>
             <p className="text-sm font-mono font-semibold">{isLoading ? '...' : stats.lastSync}</p>
           </div>
           <Link to={ROUTE_PATHS.DATA_MANAGEMENT} className="p-2 hover:bg-muted rounded-xl transition-colors text-primary" title="Gerenciar Dados">
@@ -68,10 +82,10 @@ const Dashboard = () => {
           </section>
 
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <MetricsCard metric="Produção Total" value={stats.totalProduction} unit="mil toneladas" trend="up" subtitle="Volume consolidado no período selecionado" />
-            <MetricsCard metric="Produtividade Média" value={stats.avgProductivity} unit="Kg/Ha" trend="stable" subtitle="Eficiência técnica por hectare plantado" />
-            <MetricsCard metric="Área Total" value={stats.totalArea} unit="Mil Ha" trend="up" subtitle="Extensão territorial de cultivo ativo" />
-            <MetricsCard metric="Estado Líder" value={stats.leaderValue} subtitle={`Principal polo: ${stats.leader}`} unit="Top Volume" />
+            <MetricsCard metric={`Produção em ${periodLabel}`} value={stats.production} unit="mil toneladas" subtitle={`${stats.recordCount} registros, ${stats.cropCount} cultura(s), ${stats.stateCount} UF(s)`} />
+            <MetricsCard metric="Produtividade Ponderada" value={stats.productivity} unit="kg/ha" subtitle="Produção dividida pela área do recorte" />
+            <MetricsCard metric={`Área em ${periodLabel}`} value={stats.area} unit="mil ha" subtitle="Soma das áreas informadas no recorte" />
+            <MetricsCard metric="Estado Líder" value={stats.leaderProduction} subtitle={`Maior produção no recorte: ${stats.leaderState}`} unit="mil t" />
           </section>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -83,19 +97,19 @@ const Dashboard = () => {
                     Ver Análise Detalhada <ChevronRight size={14} />
                   </Link>
                 </div>
-                <div className="h-[400px] w-full"><TimeSeriesChart data={activeData} selectedYear={filters.years[0]} /></div>
+                <div className="h-[400px] w-full"><TimeSeriesChart data={hasFilters ? filteredData : allData} selectedYear={filters.years.length === 1 ? filters.years[0] : undefined} /></div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-card border border-border rounded-3xl p-6 shadow-sm">
-                  <div className="flex items-center gap-2 mb-4"><Map className="text-chart-4" /><h3 className="text-lg font-bold">Distribuição Regional</h3></div>
-                  <div className="h-[300px]"><RegionalBarChart data={activeData} /></div>
+                  <div className="flex items-center gap-2 mb-4"><MapIcon className="text-chart-4" /><h3 className="text-lg font-bold">Distribuição Regional</h3></div>
+                  <div className="h-[300px]"><RegionalBarChart data={activeData} selectedYear={filters.years.length === 1 ? filters.years[0] : refYear} /></div>
                 </div>
                 <div className="bg-card border border-border rounded-3xl p-6 shadow-sm flex flex-col">
                   <div className="flex items-center gap-2 mb-4"><Target className="text-accent" /><h3 className="text-lg font-bold">Insights Algorítmicos</h3></div>
                   <div className="flex-1 space-y-4">
-                    <InsightCard title="Bienalidade do Café" description="Observa-se um padrão cíclico de produção no Sudeste, com flutuações de ~30% entre anos de safra alta e baixa." technicalNote="Equação de Ajuste Sazonal: S(t) = P(t) / MA(t)" icon={BarChart3} />
-                    <InsightCard title="Otimização de Produtividade" description="Estados do Norte apresentam crescimento linear na eficiência devido à mecanização acelerada." technicalNote="Taxa de Crescimento Composta (CAGR): 4.2% a.a." icon={Zap} />
+                    <InsightCard title="Cobertura do snapshot" description={`${allData.length.toLocaleString('pt-BR')} registros em ${annualCoverage.length} anos. O ano de referência nacional é ${refYear}; anos parciais posteriores não entram na comparação principal.`} technicalNote="Referência: último ano com pelo menos 50 registros e 5 culturas." icon={BarChart3} />
+                    <InsightCard title="Volatilidade nacional" description={`A produção anual agregada variou com RMS de ${nationalTrend.volatility.toFixed(1)}% entre anos consecutivos e CAGR de ${nationalTrend.cagr >= 0 ? '+' : ''}${nationalTrend.cagr.toFixed(2)}% ao ano nos últimos 10 anos até o ano de referência.`} technicalNote={`Cultura líder no recorte: ${topCrop?.[0] ?? 'sem dados'}.`} icon={Zap} />
                   </div>
                 </div>
               </div>
@@ -104,18 +118,20 @@ const Dashboard = () => {
             <motion.div initial={{ opacity: 0, x: 20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} className="space-y-6">
               <div className="bg-card border border-border rounded-3xl p-6 shadow-sm h-fit">
                 <div className="flex items-center gap-2 mb-4"><TrendingUp className="text-primary" /><h3 className="text-lg font-bold">Matriz de Eficiência (Heatmap)</h3></div>
-                <div className="h-[350px]"><EfficiencyHeatmap data={allData} /></div>
+                <div className="h-[350px] overflow-hidden"><EfficiencyHeatmap data={hasFilters ? filteredData : allData} /></div>
               </div>
               <div className="space-y-4">
                 <h4 className="text-sm font-bold text-muted-foreground uppercase tracking-widest px-2">Alertas e Recomendações</h4>
+                {nationalAnomalies.length > 0 ? (
+                  <AnomalyAlert data={nationalAnomalies[nationalAnomalies.length - 1]} />
+                ) : (
+                  <p className="px-2 text-sm text-muted-foreground">Nenhum ano nacional ficou fora do intervalo interquartil dos resíduos da tendência.</p>
+                )}
                 {activeData.length > 0 && (
-                  <>
-                    <AnomalyAlert data={activeData[0]} />
-                    <RecommendationPanel title="Diretrizes Estratégicas" recommendations={generateRecommendations(activeData[0])} />
-                  </>
+                  <RecommendationPanel title="Leitura do recorte" recommendations={[`Recorte atual: ${periodLabel}, com ${stats.recordCount} registro(s).`, 'Produtividade agregada é ponderada pela área; comparar culturas diferentes exige selecionar uma cultura.', `Ano de referência nacional: ${refYear}. Anos parciais posteriores ficam fora dos cards principais.`]} />
                 )}
                 <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
-                  <p className="text-xs font-mono text-primary/80 leading-relaxed">* Sistema de apoio à decisão baseado em modelagem econométrica. Snapshot SQLite atualizado em GitHub Actions.</p>
+                  <p className="text-xs font-mono text-primary/80 leading-relaxed">* Valores calculados do snapshot SQLite publicado. Produtividade agregada é ponderada pela área.</p>
                 </div>
               </div>
               <Link to={ROUTE_PATHS.PREDICTIONS} className="flex items-center justify-between w-full p-6 bg-secondary text-secondary-foreground rounded-3xl hover:opacity-90 transition-all group">
