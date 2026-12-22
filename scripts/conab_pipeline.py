@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -353,21 +355,76 @@ def parse_cana(raw: bytes, collected_at: str) -> list[dict]:
 PARSERS = {"cafe": parse_cafe, "graos": parse_graos, "cana": parse_cana}
 
 
-def fetch(source: Source, timeout: int = 60) -> bytes:
-    request = urllib.request.Request(
-        source.url,
-        headers={
-            "User-Agent": "SantoGraal/1.0 (+https://github.com/levementesalgado/santo-graal)",
-            "Accept": "text/plain,application/vnd.ms-excel,*/*;q=0.8",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            if response.status != 200:
-                raise PipelineError(f"{source.name}: HTTP {response.status}")
-            return response.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise PipelineError(f"{source.name}: falha ao baixar {source.url}: {exc}") from exc
+RETRYABLE_HTTP_STATUS = {408, 425, 429, 500, 502, 503, 504}
+
+
+def retry_delay(exc: BaseException, attempt: int) -> float:
+    if isinstance(exc, urllib.error.HTTPError):
+        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+        if retry_after:
+            try:
+                return min(max(float(retry_after), 0.0), 60.0)
+            except ValueError:
+                pass
+    return min(5.0 * (2 ** (attempt - 1)), 60.0)
+
+
+def fetch(
+    source: Source,
+    timeout: int = 60,
+    attempts: int = 5,
+    sleep=time.sleep,
+) -> bytes:
+    if attempts < 1:
+        raise ValueError("attempts deve ser pelo menos 1")
+    last_error: BaseException | None = None
+    for attempt in range(1, attempts + 1):
+        request = urllib.request.Request(
+            source.url,
+            headers={
+                "User-Agent": "SantoGraal/1.0 (+https://github.com/levementesalgado/santo-graal)",
+                "Accept": "text/plain,application/vnd.ms-excel,*/*;q=0.8",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                if response.status != 200:
+                    raise urllib.error.HTTPError(
+                        source.url, response.status, "resposta não OK", response.headers, None
+                    )
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code not in RETRYABLE_HTTP_STATUS:
+                raise PipelineError(
+                    f"{source.name}: falha ao baixar {source.url}: HTTP {exc.code}"
+                ) from exc
+            detail = f"HTTP {exc.code}"
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.HTTPException,
+            OSError,
+        ) as exc:
+            last_error = exc
+            detail = str(exc) or exc.__class__.__name__
+            if "CERTIFICATE_VERIFY_FAILED" in detail:
+                detail += "; verificação TLS continua ligada"
+
+        if attempt == attempts:
+            break
+        delay = retry_delay(last_error, attempt)
+        print(
+            f"aviso: {source.name}: tentativa {attempt}/{attempts} falhou "
+            f"({detail}); nova tentativa em {delay:g}s",
+            file=sys.stderr,
+        )
+        sleep(delay)
+
+    raise PipelineError(
+        f"{source.name}: falha ao baixar {source.url} após {attempts} tentativas: {last_error}"
+    ) from last_error
 
 
 def catalog_with_counts(records: list[dict]) -> list[dict]:

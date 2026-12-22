@@ -49,12 +49,15 @@ export default function Regional() {
   const effectiveYear = selectedYear ?? refYear;
   const cropFilter = selectedCrop === 'TODAS' ? undefined : selectedCrop;
   const scopedData = useMemo(
-    () => cropFilter ? allData.filter(d => d.crop === cropFilter) : allData,
-    [allData, cropFilter],
+    () => allData.filter(d =>
+      (!cropFilter || d.crop === cropFilter) &&
+      (selectedRegion === 'TODAS' || d.region === selectedRegion),
+    ),
+    [allData, cropFilter, selectedRegion],
   );
   const efficiencyMatrix: EfficiencyEntry[] = useMemo(
-    () => calculateEfficiencyMatrix(allData, effectiveYear, cropFilter),
-    [allData, effectiveYear, cropFilter],
+    () => calculateEfficiencyMatrix(scopedData, effectiveYear, cropFilter),
+    [scopedData, effectiveYear, cropFilter],
   );
 
   const regions: string[] = ['TODAS', 'NORTE', 'NORDESTE', 'CENTRO-OESTE', 'SUDESTE', 'SUL'];
@@ -71,8 +74,8 @@ export default function Regional() {
 
   const recommendations: string[] = useMemo(() => {
     if (!selectedState) return [];
-    return generateRegionalRecommendations(selectedState, allData, cropFilter, effectiveYear);
-  }, [selectedState, allData, cropFilter, effectiveYear]);
+    return generateRegionalRecommendations(selectedState, scopedData, cropFilter, effectiveYear);
+  }, [selectedState, scopedData, cropFilter, effectiveYear]);
 
   if (isLoading) {
     return (
@@ -191,7 +194,7 @@ export default function Regional() {
                   <TrendingUp className="w-5 h-5 text-primary" />
                   <h2 className="text-xl font-bold">Produção por UF</h2>
                 </div>
-                <div className="h-[360px] w-full">
+                <div className="w-full min-w-0">
                   <RegionalBarChart data={scopedData} selectedYear={effectiveYear} />
                 </div>
               </div>
@@ -199,7 +202,7 @@ export default function Regional() {
 
             <TabsContent value="efficiency" className="mt-0">
               <div className="min-w-0">
-                <div className="h-[360px] w-full">
+                <div className="w-full min-w-0">
                   <ProductivityScatter data={scopedData} />
                 </div>
               </div>
@@ -211,7 +214,7 @@ export default function Regional() {
               <Info className="w-5 h-5 text-primary" />
               <h2 className="text-xl font-bold">Tabela por UF</h2>
             </div>
-            <MetricsTable data={allData} year={effectiveYear} crop={cropFilter} />
+            <MetricsTable data={scopedData} year={effectiveYear} crop={cropFilter} region={selectedRegion} />
           </Card>
         </div>
 
@@ -291,7 +294,7 @@ export default function Regional() {
         <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <div className="space-y-1">
             <h2 className="text-2xl font-bold">Eficiência por UF e ano</h2>
-            <p className="text-muted-foreground text-sm">Produtividade ponderada histórica por UF, no recorte de cultura selecionado.</p>
+            <p className="text-muted-foreground text-sm">Produtividade ponderada histórica por UF, no mesmo recorte de cultura e região.</p>
           </div>
           <div className="flex gap-4 items-center">
             <div className="flex items-center gap-2">

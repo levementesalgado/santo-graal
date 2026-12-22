@@ -164,7 +164,7 @@ export default function DataManagement() {
                     Nenhum registro disponível no snapshot publicado.
                   </div>
                 ) : (
-                  <DataTable data={liveData} columns={['year', 'state', 'category', 'crop', 'production', 'productivity', 'area']} filterable exportable />
+                  <DataTable data={liveData} columns={['year', 'state', 'category', 'crop', 'production', 'productivity', 'area']} filterable exportable={false} />
                 )}
               </TabsContent>
 

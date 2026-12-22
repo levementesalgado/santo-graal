@@ -17,10 +17,11 @@ interface FilterPanelProps {
   availableProducts?: ConabProduct[];
   availableCrops?: string[];
   resultCount?: number;
+  resultNote?: string;
   value?: ConabFilters;
 }
 
-export function FilterPanel({ onFilterChange, availableYears, availableStates, availableProducts = [], availableCrops = [], resultCount, value }: FilterPanelProps) {
+export function FilterPanel({ onFilterChange, availableYears, availableStates, availableProducts = [], availableCrops = [], resultCount, resultNote, value }: FilterPanelProps) {
   const [internalFilters, setInternalFilters] = useState<ConabFilters>(value ?? {
     years: [],
     states: [],
@@ -58,13 +59,13 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
         <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <Filter className="h-4 w-4 shrink-0 text-primary" />
-          <span className="text-sm font-semibold tracking-tight">Filtros</span>
+          <span className="text-sm font-semibold">Filtros</span>
           <span className="truncate text-xs text-muted-foreground">
             {activeCount > 0 ? `${activeCount} seleção(ões) ativa(s)` : 'Todos os produtos, anos e UFs'}
           </span>
           <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
         </button>
-        {resultCount !== undefined && <span className="numeric text-xs text-muted-foreground">{resultCount.toLocaleString('pt-BR')} registros no recorte</span>}
+        {resultCount !== undefined && <span className="numeric text-xs text-muted-foreground">{`${resultCount.toLocaleString('pt-BR')} registros no recorte${resultNote ? ` (${resultNote})` : ''}`}</span>}
         <Button variant="ghost" size="sm" onClick={resetFilters} className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground">
           Resetar
         </Button>

@@ -76,7 +76,7 @@ const Analytics = () => {
       </div>
 
       <section className="kpi-grid" aria-label="Indicadores">
-        <MetricsCard metric={`Produção nacional de ${effectiveCrop}`} value={totalNationalProduction} unit="mil toneladas" subtitle={`${latestData.length} UF(s) em ${refYear}, ano de referência`} />
+        <MetricsCard metric={`Produção nacional de ${effectiveCrop}`} value={totalNationalProduction} unit="mil t" subtitle={`${latestData.length} UF(s) em ${refYear}, ano de referência`} />
         <MetricsCard metric="Produtividade Ponderada" value={avgNationalProductivity} unit="kg/ha" subtitle={`Média nacional de ${effectiveCrop} em ${refYear}, ponderada pela área`} />
         <MetricsCard metric="Volatilidade da Série" value={seasonalAnalysis.volatility} unit="%" subtitle={`${selectedState} e ${effectiveCrop}: RMS das variações anuais`} />
         <MetricsCard metric="Erro no Backtest (WAPE)" value={backtestWape * 100} unit="%" subtitle="Erro fora da amostra, origem móvel" />
@@ -84,10 +84,10 @@ const Analytics = () => {
 
       <div className="chart-grid">
         <section className="min-w-0 xl:col-span-7">
-          <div className="h-[380px]"><ProductivityScatter data={allData.filter(d => d.crop === effectiveCrop)} /></div>
+          <div className="w-full min-w-0"><ProductivityScatter data={allData.filter(d => d.crop === effectiveCrop)} /></div>
         </section>
         <section className="min-w-0 xl:col-span-5">
-          <div className="h-[380px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} metric="productivity" /></div>
+          <div className="w-full min-w-0"><TimeSeriesChart data={seriesData} selectedState={selectedState} metric="productivity" /></div>
         </section>
         <section className="min-w-0 xl:col-span-7" aria-label="Mapa de Calor de Eficiência">
           <EfficiencyHeatmap data={allData.filter(d => d.crop === effectiveCrop)} />
@@ -122,7 +122,7 @@ const Analytics = () => {
           <div className="text-right"><p className="text-xs text-muted-foreground uppercase">CAGR Estimado</p><p className="text-xl font-bold text-primary">{formatPercentPtBr(seasonalAnalysis.cagr, 2, { signed: true })} a.a.</p></div>
         </div>
         <div className="chart-grid">
-          <div className="h-[380px] xl:col-span-8"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
+          <div className="min-w-0 xl:col-span-8"><PredictionChart data={seriesData} selectedState={selectedState} horizon={4} showPredictions /></div>
           <div className="space-y-4 xl:col-span-4">
             <div className="rounded-xl bg-muted/40 border border-border p-4">
               <h4 className="font-bold mb-4 flex items-center gap-2"><BarChart3 className="w-4 h-4" />Variações do Modelo</h4>
@@ -136,7 +136,7 @@ const Analytics = () => {
               </div>
             </div>
             <div className="bg-primary/5 p-6 rounded-2xl border border-primary/10">
-              <p className="text-xs text-primary font-mono mb-2 tracking-tighter uppercase">Equation_Output.log</p>
+              <p className="text-xs text-primary font-mono mb-2er uppercase">Equation_Output.log</p>
               <div className="space-y-1">{predictions[0]?.equations.map((eq: string, i: number) => <code key={i} className="block text-[11px] text-primary/80 font-mono">{eq}</code>)}</div>
             </div>
           </div>

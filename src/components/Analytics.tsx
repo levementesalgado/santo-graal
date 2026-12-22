@@ -23,7 +23,7 @@ interface MetricsCardProps {
 }
 
 export function MetricsCard({ metric, value, trend, recommendation, unit = '', subtitle }: MetricsCardProps) {
-  const formattedValue = formatNumberPtBr(value, Math.abs(value) >= 1000 ? 0 : 2);
+  const formattedValue = formatNumberPtBr(value, Number.isInteger(value) || Math.abs(value) >= 1000 ? 0 : 2);
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -4 }} transition={{ duration: 0.3 }}>
       <Card className="overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm shadow-sm hover:shadow-md transition-all">
@@ -33,9 +33,8 @@ export function MetricsCard({ metric, value, trend, recommendation, unit = '', s
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-1">
-            <div className="numeric break-words text-2xl font-bold tracking-tight text-foreground xl:text-3xl">
-              {formattedValue}
-              <span className="ml-1 block text-sm font-normal text-muted-foreground sm:inline sm:text-base">{unit}</span>
+            <div className="numeric break-words text-xl font-bold text-foreground sm:text-2xl xl:text-3xl">
+{`${formattedValue}${unit ? `${unit === '%' ? '' : ' '}${unit}` : ''}`}
             </div>
             {subtitle && <p className="text-xs text-muted-foreground font-medium">{subtitle}</p>}
             {recommendation && (
@@ -67,7 +66,7 @@ export function TrendIndicator({ trend }: TrendIndicatorProps) {
   return (
     <Badge variant="outline" className={cn("px-2 py-0.5 flex items-center gap-1 border-none font-semibold", config.color)}>
       <Icon className="w-3.5 h-3.5" />
-      <span className="text-[10px] uppercase tracking-tighter">{config.label}</span>
+      <span className="text-[10px] uppercaseer">{config.label}</span>
     </Badge>
   );
 }
@@ -143,7 +142,7 @@ export function InsightCard({ title, description, technicalNote, icon: Icon = In
           <Icon className="w-5 h-5 text-primary" />
         </div>
         <div className="flex-1 space-y-2">
-          <h3 className="font-bold text-base tracking-tight">{title}</h3>
+          <h3 className="font-bold text-base">{title}</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">{description}</p>
           {technicalNote && (
             <div className="pt-2 border-t border-border/40">

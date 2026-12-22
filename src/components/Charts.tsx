@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { ConabRecord } from '@/types'
 import {
@@ -31,16 +31,31 @@ const SERIES_COLORS = [
 ]
 
 const REGION_COLORS: Record<string, string> = {
-  Norte: 'var(--chart-1)',
-  Nordeste: 'var(--chart-5)',
-  'Centro-Oeste': 'var(--chart-2)',
-  Sudeste: 'var(--chart-4)',
-  Sul: 'var(--chart-3)',
+  NORTE: 'var(--chart-1)',
+  NORDESTE: 'var(--chart-5)',
+  'CENTRO-OESTE': 'var(--chart-2)',
+  SUDESTE: 'var(--chart-4)',
+  SUL: 'var(--chart-3)',
 }
 
 const UP_COLOR = 'var(--primary)'
 const DOWN_COLOR = 'var(--destructive)'
 const NEUTRAL_COLOR = 'var(--muted-foreground)'
+
+function useChartWidth(initial = 760) {
+  const ref = useRef<SVGSVGElement>(null)
+  const [width, setWidth] = useState(initial)
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const update = () => setWidth(Math.max(320, Math.min(980, Math.floor(element.getBoundingClientRect().width))))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width] as const
+}
 
 function toneColor(value: number): string {
   const tone = variationTone(value)
@@ -161,23 +176,21 @@ function ChartShell({
   title,
   subtitle,
   legend,
-  minHeightClass = 'min-h-[220px]',
   children,
 }: {
   title: string
   subtitle?: string
   legend?: LegendItem[]
-  minHeightClass?: string
   children: ComponentChildren
 }) {
   return (
-    <section className="flex h-full w-full flex-col rounded-lg border border-border/50 bg-card/50 text-card-foreground shadow-sm">
+    <section className="flex w-full flex-col rounded-lg border border-border/50 bg-card/50 text-card-foreground shadow-sm">
       <header className="px-6 pb-1 pt-5">
         <h3 className="text-lg font-bold leading-tight">{title}</h3>
         {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
       </header>
       {legend && <Legend items={legend} />}
-      <div className={`min-h-0 flex-1 px-3 pb-3 ${minHeightClass}`}>{children}</div>
+      <div className="px-3 pb-3">{children}</div>
     </section>
   )
 }
@@ -320,6 +333,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
           .filter((d) => d.state === state)
           .sort((a, b) => a.year - b.year)
           .map((d) => ({ year: d.year, value: metric === 'productivity' ? d.productivity : d.production }))
+          .filter((point) => point.value > 0)
         return { state, color: SERIES_COLORS[index % SERIES_COLORS.length], points }
       })
       .filter((s) => s.points.length > 0)
@@ -329,11 +343,12 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
     return { series, years }
   }, [data, selectedState, selectedYear, metric])
 
+  const [chartRef, width] = useChartWidth()
   const isProductivity = metric === 'productivity'
   const unit = isProductivity ? 'kg/ha' : 'mil t'
   const title = isProductivity ? 'Evolução da Produtividade' : 'Evolução da Produção'
   const subtitle = isProductivity
-    ? 'Produtividade ponderada pela área (kg/ha)'
+    ? 'Produtividade ponderada pela área (kg/ha). Anos sem área ou produção informada ficam fora da linha.'
     : selectedYear
       ? `Produção em ${selectedYear}, culturas somadas (mil toneladas)`
       : 'Culturas somadas por UF (mil toneladas)'
@@ -353,8 +368,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
   const { ticks, top, step } = niceTicks(maxValue)
   const formatTick = tickFormatter(step)
 
-  const width = 680
-  const height = 320
+  const height = Math.max(300, Math.min(420, Math.round(width * 0.44)))
   const left = labelMargin(ticks.map(formatTick), 26)
   const right = width - (years.length > 1 ? 48 : 16)
   const plotTop = 14
@@ -367,9 +381,18 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
       ? (left + right) / 2
       : left + ((year - firstYear) / (lastYear - firstYear)) * (right - left)
 
+  const endLabelY = new Map<string, number>()
+  series
+    .map((s) => ({ state: s.state, y: y(s.points[s.points.length - 1].value) }))
+    .sort((a, b) => a.y - b.y)
+    .forEach((item, index, items) => {
+      const previous = index > 0 ? endLabelY.get(items[index - 1].state)! : plotTop
+      endLabelY.set(item.state, Math.min(baseY - 8, Math.max(item.y, previous + 17)))
+    })
+
   const legend: LegendItem[] = series.map((s) => {
-    const first = s.points[0]
     const last = s.points[s.points.length - 1]
+    const first = s.points.find((point) => point.year >= last.year - 10) ?? s.points[0]
     return {
       color: s.color,
       label: s.state,
@@ -394,10 +417,11 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
           .join(', ')}. Maior valor: ${peak.state} em ${peak.year}, ${formatNumberPtBr(peak.value)} ${unit}.`
 
   return (
-    <ChartShell title={title} subtitle={subtitle} legend={legend} minHeightClass="min-h-[190px]">
+    <ChartShell title={title} subtitle={subtitle} legend={legend}>
       <svg
+        ref={chartRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-full w-full"
+        className="block h-auto w-full"
         role="img"
         aria-label={ariaLabel}
         preserveAspectRatio="xMidYMid meet"
@@ -508,7 +532,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'p
                   ))}
                   <text
                     x={x(last.year) + 8}
-                    y={y(last.value)}
+                    y={endLabelY.get(s.state) ?? y(last.value)}
                     dominant-baseline="middle"
                     font-size="11"
                     font-weight="700"
@@ -597,8 +621,8 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
           <span>Maior (escala até {formatNumberPtBr(scaleMax)} kg/ha)</span>
         </div>
       </header>
-      <div className="overflow-x-auto px-3 pb-4">
-        <table className="border-separate [border-spacing:3px]">
+      <div className="max-h-[520px] overflow-auto px-3 pb-4 [scrollbar-gutter:stable]" tabIndex={0} aria-label="Matriz rolável de produtividade por UF e ano">
+        <table className="w-full min-w-max border-separate [border-spacing:3px]">
           <caption className="sr-only">
             Produtividade em quilogramas por hectare por UF e ano, do ano mais recente ao mais
             antigo.
@@ -607,7 +631,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-10 bg-card px-2 text-left text-xs font-bold text-foreground"
+                className="sticky left-0 top-0 z-20 bg-card px-2 py-2 text-left text-xs font-bold text-foreground"
               >
                 UF
               </th>
@@ -615,7 +639,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
                 <th
                   key={year}
                   scope="col"
-                  className={`min-w-16 px-1.5 text-center numeric text-xs ${
+                  className={`sticky top-0 z-10 min-w-16 bg-card px-1.5 py-2 text-center numeric text-xs ${
                     year === ref ? 'font-bold text-primary' : 'font-normal text-muted-foreground'
                   }`}
                   title={year === ref ? `${year} (ano de referência)` : String(year)}
@@ -700,6 +724,7 @@ export function RegionalBarChart({ data, selectedYear: propYear }: RegionalBarCh
     }
   }, [data, selectedYear])
 
+  const [chartRef, width] = useChartWidth()
   const title = `Produção Total por UF (${selectedYear || 'sem ano'})`
   if (model.rows.length === 0) {
     return (
@@ -715,14 +740,13 @@ export function RegionalBarChart({ data, selectedYear: propYear }: RegionalBarCh
   const { ticks, top, step } = niceTicks(maxValue, 4)
   const formatTick = tickFormatter(step)
 
-  const width = 680
-  const rowHeight = 30
+  const rowHeight = width < 560 ? 34 : 30
   const plotTop = 8
   const baseY = plotTop + rows.length * rowHeight
   const height = baseY + 44
   const left = 44
   // Espaço à direita para o rótulo "valor mil t ↑ +x,x%" da maior barra.
-  const right = width - 190
+  const right = width - 210
   const x = (value: number) => left + (value / top) * (right - left)
 
   const ariaLabel = `Produção total por UF em ${selectedYear}, em mil toneladas: ${rows
@@ -737,11 +761,12 @@ export function RegionalBarChart({ data, selectedYear: propYear }: RegionalBarCh
           ? `Top ${rows.length} UFs, culturas somadas. Variação contra ${previousYear}.`
           : `Top ${rows.length} UFs, culturas somadas.`
       }
-      minHeightClass="min-h-[240px]"
+
     >
       <svg
+        ref={chartRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-full w-full"
+        className="block h-auto w-full"
         role="img"
         aria-label={ariaLabel}
         preserveAspectRatio="xMidYMid meet"
@@ -857,9 +882,10 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
     [data, scatterYear],
   )
 
+  const [chartRef, width] = useChartWidth()
   const title = `Área x Produtividade Ponderada (${scatterYear || 'sem ano'})`
   const subtitle =
-    'Uma bolha por UF no ano de referência do recorte. Tamanho da bolha: produção total.'
+    'Uma bolha por UF no ano de referência do recorte. Eixo de área em escala logarítmica para separar UFs pequenas e grandes. Tamanho da bolha: produção total.'
   if (points.length === 0) {
     return (
       <EmptyState
@@ -871,23 +897,27 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
   }
 
   const maxArea = Math.max(...points.map((p) => p.area))
+  const minArea = Math.min(...points.map((p) => p.area))
   const maxProduction = Math.max(...points.map((p) => p.production))
-  const xScale = niceTicks(maxArea, 4)
+  const logMin = Math.floor(Math.log10(Math.max(minArea, 0.1)))
+  const logMax = Math.log10(Math.max(maxArea, 1)) + 0.12
+  const xTicks = Array.from({ length: Math.floor(logMax) - logMin + 1 }, (_, i) => 10 ** (logMin + i))
+  const xScale = { ticks: xTicks, top: 10 ** logMax, step: 1 }
   const yScale = rangeTicks(
     Math.min(...points.map((p) => p.productivity)),
     Math.max(...points.map((p) => p.productivity)),
     5,
   )
-  const formatX = tickFormatter(xScale.step)
+  const formatX = (value: number) => formatNumberPtBr(value, value < 1 ? 1 : 0)
   const formatY = tickFormatter(yScale.step)
 
-  const width = 680
-  const height = 360
+  const height = Math.max(320, Math.min(430, Math.round(width * 0.48)))
   const left = labelMargin(yScale.ticks.map(formatY), 26)
   const right = width - 24
   const plotTop = 16
   const baseY = height - 48
-  const x = (value: number) => left + (value / xScale.top) * (right - left)
+  const x = (value: number) =>
+    left + ((Math.log10(Math.max(value, 10 ** logMin)) - logMin) / Math.max(logMax - logMin, 1)) * (right - left)
   const y = (value: number) =>
     baseY - ((value - yScale.bottom) / (yScale.top - yScale.bottom)) * (baseY - plotTop)
   const radius = (production: number) =>
@@ -908,10 +938,11 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
     `${bestProductivity.state}, ${formatNumberPtBr(bestProductivity.productivity)} quilogramas por hectare.`
 
   return (
-    <ChartShell title={title} subtitle={subtitle} legend={legend} minHeightClass="min-h-[260px]">
+    <ChartShell title={title} subtitle={subtitle} legend={legend}>
       <svg
+        ref={chartRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="h-full w-full"
+        className="block h-auto w-full"
         role="img"
         aria-label={ariaLabel}
         preserveAspectRatio="xMidYMid meet"
@@ -964,7 +995,7 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
           font-size="11"
           fill="var(--muted-foreground)"
         >
-          Área plantada (mil ha)
+          Área plantada (mil ha, escala logarítmica)
         </text>
         {[...points]
           .sort((a, b) => b.production - a.production)
@@ -1039,6 +1070,7 @@ export function PredictionChart({
   )
   const predictions = useMemo(() => runPredictiveModel(stateData, horizon), [stateData, horizon])
 
+  const [chartRef, width] = useChartWidth()
   if (!showPredictions) return null
 
   const title = `Modelo Preditivo: ${selectedState}`
@@ -1065,10 +1097,9 @@ export function PredictionChart({
   const { ticks, top, step } = niceTicks(maxValue)
   const formatTick = tickFormatter(step)
 
-  const width = 680
-  const height = 340
+  const height = Math.max(320, Math.min(430, Math.round(width * 0.46)))
   const left = labelMargin(ticks.map(formatTick), 26)
-  const right = width - 76
+  const right = width - 150
   const plotTop = 40
   const baseY = height - 44
   const x = (year: number) =>
@@ -1119,15 +1150,13 @@ export function PredictionChart({
           : `${selectedState} sem registros neste recorte; série agregada do recorte inteiro.`
       }
       legend={legend}
-      minHeightClass="min-h-[260px]"
+
     >
-      <div className="flex h-full flex-col">
-        <div className="mx-3 mb-1 rounded bg-muted/30 px-2 py-1.5 font-mono text-[10px] text-primary/80">
-          {predictions[0]?.equations[0] ?? 'Série insuficiente para projetar; mostrando só o histórico.'}
-        </div>
+      <div>
         <svg
+          ref={chartRef}
           viewBox={`0 0 ${width} ${height}`}
-          className="min-h-0 w-full flex-1"
+          className="block h-auto w-full"
           role="img"
           aria-label={ariaLabel}
           preserveAspectRatio="xMidYMid meet"
@@ -1220,7 +1249,7 @@ export function PredictionChart({
                 {showLabel && (
                   <text
                     x={x(prediction.targetYear) + (anchor === 'end' ? 6 : 8)}
-                    y={y(prediction.predictedValue) - (index === 0 ? 14 : 30)}
+                    y={y(prediction.predictedValue) - (index === 0 ? 16 : 48)}
                     text-anchor={anchor}
                     font-size="11"
                     fill="var(--foreground)"

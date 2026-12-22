@@ -3,6 +3,8 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
@@ -133,6 +135,76 @@ class ParserTest(unittest.TestCase):
     def test_bad_header_fails(self):
         with self.assertRaises(pipeline.PipelineError):
             pipeline.parse_cafe(b"foo;bar\n1;2\n", "2026-12-21T00:00:00Z")
+
+
+class FakeResponse:
+    status = 200
+    headers = Message()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return b"dados oficiais"
+
+
+class FetchTest(unittest.TestCase):
+    def setUp(self):
+        self.source = pipeline.SOURCES[0]
+        self.delays = []
+
+    def test_timeout_is_retried_until_source_responds(self):
+        outcomes = [
+            urllib.error.URLError(TimeoutError("timed out")),
+            urllib.error.URLError(ConnectionResetError("connection reset")),
+            FakeResponse(),
+        ]
+        with patch.object(pipeline.urllib.request, "urlopen", side_effect=outcomes) as urlopen:
+            raw = pipeline.fetch(self.source, sleep=self.delays.append)
+        self.assertEqual(raw, b"dados oficiais")
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual(self.delays, [5.0, 10.0])
+
+    def test_persistent_timeout_fails_after_all_attempts(self):
+        error = urllib.error.URLError(TimeoutError("timed out"))
+        with patch.object(pipeline.urllib.request, "urlopen", side_effect=error) as urlopen:
+            with self.assertRaisesRegex(pipeline.PipelineError, "após 5 tentativas"):
+                pipeline.fetch(self.source, sleep=self.delays.append)
+        self.assertEqual(urlopen.call_count, 5)
+        self.assertEqual(self.delays, [5.0, 10.0, 20.0, 40.0])
+
+    def test_transient_http_status_is_retried(self):
+        headers = Message()
+        headers["Retry-After"] = "2"
+        outcomes = [
+            urllib.error.HTTPError(self.source.url, 503, "indisponível", headers, None),
+            FakeResponse(),
+        ]
+        with patch.object(pipeline.urllib.request, "urlopen", side_effect=outcomes):
+            raw = pipeline.fetch(self.source, sleep=self.delays.append)
+        self.assertEqual(raw, b"dados oficiais")
+        self.assertEqual(self.delays, [2.0])
+
+    def test_certificate_mismatch_is_retried_without_disabling_tls(self):
+        error = urllib.error.URLError(
+            "[SSL: CERTIFICATE_VERIFY_FAILED] Hostname mismatch"
+        )
+        with patch.object(
+            pipeline.urllib.request, "urlopen", side_effect=[error, FakeResponse()]
+        ):
+            self.assertEqual(pipeline.fetch(self.source, sleep=self.delays.append), b"dados oficiais")
+        self.assertEqual(self.delays, [5.0])
+
+    def test_permanent_http_status_is_not_retried(self):
+        error = urllib.error.HTTPError(self.source.url, 404, "não encontrado", Message(), None)
+        with patch.object(pipeline.urllib.request, "urlopen", side_effect=error) as urlopen:
+            with self.assertRaisesRegex(pipeline.PipelineError, "HTTP 404"):
+                pipeline.fetch(self.source, sleep=self.delays.append)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(self.delays, [])
 
 
 class SnapshotTest(unittest.TestCase):
