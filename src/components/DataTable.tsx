@@ -1,16 +1,18 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'preact/hooks';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Download, Search, ArrowUpDown, TrendingUp, TrendingDown } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Download, Search, ArrowUpDown, TrendingUp, TrendingDown } from "lucide-preact";
+import { motion, AnimatePresence } from "@/lib/motion";
 import type { ConabRecord } from '@/types';
 import { springPresets } from "@/lib/motion";
 import { calculateEfficiencyMatrix, referenceYear } from '@/lib/analytics';
+import { formatNumberPtBr, formatPercentPtBr, variationTone } from '@/lib/format';
+import { Minus } from 'lucide-preact';
 
 const COLUMN_LABELS: Record<string, string> = {
-  year: "Safra", state: "UF", region: "Região", crop: "Cultura",
+  year: "Safra", state: "UF", region: "Região", category: "Categoria", crop: "Produto",
   production: "Produção (mil t)", productivity: "Produtividade (kg/ha)",
   area: "Área (Mil ha)", timestamp: "Sincronização"
 };
@@ -66,6 +68,7 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
       result = result.filter(item =>
         item.state.toLowerCase().includes(q) ||
         item.crop.toLowerCase().includes(q) ||
+        (item.category ?? '').toLowerCase().includes(q) ||
         item.region.toLowerCase().includes(q) ||
         item.year.toString().includes(q)
       );
@@ -107,8 +110,8 @@ export function DataTable({ data, columns, filterable = true, exportable = true 
         {filterable && (
           <div className="relative w-full md:w-96 group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-            <Input placeholder="Pesquisar por UF, Cultura ou Região..." value={search}
-              onChange={(e) => setSearch(e.target.value)}
+            <Input placeholder="Pesquisar por UF, categoria, produto ou região..." value={search}
+              onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
               className="pl-10 bg-card border-border rounded-xl focus-visible:ring-primary/20" />
           </div>
         )}
@@ -201,10 +204,12 @@ export function MetricsTable({ data, year, crop }: MetricsTableProps) {
               <TableCell>
                 {m.productivityChange === null ? (
                   <Badge variant="outline">Sem ano anterior</Badge>
-                ) : m.productivityChange >= 0 ? (
-                  <Badge className="bg-primary/10 text-primary border-primary/20 gap-1"><TrendingUp className="w-3 h-3" /> +{m.productivityChange.toFixed(1)}%</Badge>
+                ) : variationTone(m.productivityChange, 1) === 'up' ? (
+                  <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 gap-1"><TrendingUp className="w-3 h-3" /> {formatPercentPtBr(m.productivityChange, 1, { signed: true })}</Badge>
+                ) : variationTone(m.productivityChange, 1) === 'down' ? (
+                  <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1"><TrendingDown className="w-3 h-3" /> {formatPercentPtBr(m.productivityChange, 1)}</Badge>
                 ) : (
-                  <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1"><TrendingDown className="w-3 h-3" /> {m.productivityChange.toFixed(1)}%</Badge>
+                  <Badge variant="outline" className="gap-1 text-muted-foreground"><Minus className="w-3 h-3" /> {formatPercentPtBr(m.productivityChange, 1)}</Badge>
                 )}
               </TableCell>
             </TableRow>
@@ -238,8 +243,8 @@ export function ComparisonTable({ data, states, years }: ComparisonTableProps) {
                 {data.filter(d => d.state === state && years.includes(d.year)).map(d => (
                   <TableRow key={d.id}>
                     <TableCell className="font-semibold">{d.year}</TableCell>
-                    <TableCell className="font-mono text-primary">{d.productivity} kg/ha</TableCell>
-                    <TableCell className="font-mono text-muted-foreground">{d.area} k/ha</TableCell>
+                    <TableCell className="font-mono text-primary">{formatNumberPtBr(d.productivity, 0)} kg/ha</TableCell>
+                    <TableCell className="font-mono text-muted-foreground">{formatNumberPtBr(d.area, 1)} mil ha</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

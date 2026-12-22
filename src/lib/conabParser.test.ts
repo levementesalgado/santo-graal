@@ -5,8 +5,8 @@ const now = new Date('2026-12-21T23:30:00.000Z')
 const header =
   'ano_agricola;dsc_safra_previsao;uf;produto;id_produto;area_plantada_mil_ha;producao_mil_t;produtividade_mil_ha_mil_t'
 const cafe = CROPS.find(crop => crop.id === 'cafe')!
-const soja = CROPS.find(crop => crop.id === 'soja')!
-const milho = CROPS.find(crop => crop.id === 'milho')!
+const soja = CROPS.find(crop => crop.id === '4744')!
+const milho = CROPS.find(crop => crop.id === '4742')!
 
 describe('parser CONAB de café', () => {
   it('usa o esquema real e normaliza para mil toneladas e kg/ha', () => {
@@ -49,7 +49,7 @@ describe('parser CONAB de grãos', () => {
 
     expect(parseGraosFormat(raw, soja, { now })).toEqual([
       expect.objectContaining({
-        id: 'conab-soja-MT-2026',
+        id: 'conab-graos-4744-MT-2026',
         crop: 'Soja',
         production: 3500,
         productivity: 3500,
@@ -68,7 +68,7 @@ describe('parser CONAB de grãos', () => {
     ].join('\n')
 
     expect(parseConabCrop(raw, milho, { now })[0]).toMatchObject({
-      id: 'conab-milho-PR-2026',
+      id: 'conab-graos-4742-PR-2026',
       production: 800,
       productivity: 5333.33,
       area: 150,

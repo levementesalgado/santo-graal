@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Coleta CONAB, grava SQLite e exporta snapshot estático.
 
-Sem dependências externas. A coleta é atômica: se qualquer fonte obrigatória
-falhar, nenhum arquivo do snapshot anterior é substituído.
+A coleta é atômica: se qualquer fonte obrigatória falhar, nenhum arquivo do
+snapshot anterior é substituído. O XLS legado da cana usa xlrd, fixado em
+requirements-data.txt e instalado pelo GitHub Actions.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB = ROOT / "data" / "conab.sqlite"
 DEFAULT_JSON = ROOT / "public" / "data" / "conab-snapshot.json"
@@ -56,23 +57,58 @@ SOURCES = [
     ),
     Source(
         "graos",
-        "Série Histórica Grãos",
+        "Série Histórica Grãos e Fibras",
         "https://portaldeinformacoes.conab.gov.br/downloads/arquivos/SerieHistoricaGraos.txt",
         "graos",
     ),
+    Source(
+        "cana",
+        "Série Histórica Cana-de-Açúcar Agrícola",
+        "https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/safras/series-historicas/cana-de-acucar/agricola/canaseriehist-agricola.xls/@@download/file",
+        "cana",
+    ),
 ]
 
-# Produto CONAB -> nome exibido. Algodão em pluma é a série comercial;
-# caroço e algodão em caroço duplicariam a mesma área.
-GRAIN_PRODUCTS = {
-    "4744": "Soja",
-    "4742": "Milho",
-    "4747": "Trigo",
-    "4684": "Arroz",
-    "8380": "Feijão",
-    "4586": "Algodão em pluma",
-}
+# Catálogo completo das séries históricas agrícolas comparáveis da CONAB.
+# includeInTotals=False marca formas derivadas do mesmo cultivo. Elas ficam
+# consultáveis isoladamente, mas não entram em totais gerais junto da forma
+# canônica, porque duplicariam área e produção do algodão.
+PRODUCTS = [
+    {"id": "4585", "name": "Algodão em caroço", "category": "Grãos e fibras", "aggregationGroup": "algodao", "includeInTotals": False, "sourceId": "graos", "note": "Forma histórica do algodão; fora dos totais gerais para não duplicar a pluma."},
+    {"id": "4586", "name": "Algodão em pluma", "category": "Grãos e fibras", "aggregationGroup": "algodao", "includeInTotals": True, "sourceId": "graos", "note": "Forma canônica do algodão nos totais gerais."},
+    {"id": "4724", "name": "Caroço de algodão", "category": "Grãos e fibras", "aggregationGroup": "algodao", "includeInTotals": False, "sourceId": "graos", "note": "Fração derivada do algodão; fora dos totais gerais para não duplicar a pluma."},
+    {"id": "4674", "name": "Amendoim", "category": "Grãos e fibras", "aggregationGroup": "amendoim", "includeInTotals": True, "sourceId": "graos", "note": "Primeira e segunda safras somadas por ano e UF."},
+    {"id": "4684", "name": "Arroz", "category": "Grãos e fibras", "aggregationGroup": "arroz", "includeInTotals": True, "sourceId": "graos", "note": "Total publicado no arquivo de grãos, sem separar irrigado e sequeiro."},
+    {"id": "4699", "name": "Aveia", "category": "Grãos e fibras", "aggregationGroup": "aveia", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "4723", "name": "Canola", "category": "Grãos e fibras", "aggregationGroup": "canola", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "4725", "name": "Centeio", "category": "Grãos e fibras", "aggregationGroup": "centeio", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "4738", "name": "Girassol", "category": "Grãos e fibras", "aggregationGroup": "girassol", "includeInTotals": True, "sourceId": "graos", "note": ""},
+    {"id": "4739", "name": "Mamona em baga", "category": "Grãos e fibras", "aggregationGroup": "mamona", "includeInTotals": True, "sourceId": "graos", "note": ""},
+    {"id": "4742", "name": "Milho", "category": "Grãos e fibras", "aggregationGroup": "milho", "includeInTotals": True, "sourceId": "graos", "note": "Safras do ano somadas por ano e UF."},
+    {"id": "4744", "name": "Soja", "category": "Grãos e fibras", "aggregationGroup": "soja", "includeInTotals": True, "sourceId": "graos", "note": ""},
+    {"id": "4745", "name": "Sorgo granífero", "category": "Grãos e fibras", "aggregationGroup": "sorgo", "includeInTotals": True, "sourceId": "graos", "note": ""},
+    {"id": "4747", "name": "Trigo", "category": "Grãos e fibras", "aggregationGroup": "trigo", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "4753", "name": "Triticale", "category": "Grãos e fibras", "aggregationGroup": "triticale", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "6184", "name": "Cevada", "category": "Grãos e fibras", "aggregationGroup": "cevada", "includeInTotals": True, "sourceId": "graos", "note": "Cultura de inverno; ano mais recente pode estar parcial."},
+    {"id": "7084", "name": "Gergelim", "category": "Grãos e fibras", "aggregationGroup": "gergelim", "includeInTotals": True, "sourceId": "graos", "note": "Série publicada a partir de 2018/19."},
+    {"id": "8380", "name": "Feijão", "category": "Grãos e fibras", "aggregationGroup": "feijao", "includeInTotals": True, "sourceId": "graos", "note": "Safras do ano somadas por ano e UF; arquivo não separa tipo."},
+    {"id": "7498", "name": "Café Arábica", "category": "Café", "aggregationGroup": "cafe-arabica", "includeInTotals": True, "sourceId": "cafe", "note": "Convertido de mil sacas de 60 kg para mil toneladas."},
+    {"id": "7090", "name": "Café Conillon/Robusta", "category": "Café", "aggregationGroup": "cafe-conillon-robusta", "includeInTotals": True, "sourceId": "cafe", "note": "Exibido como Robusta em RO, AM e PA e Conillon nas demais UFs."},
+    {"id": "cana-agricola", "name": "Cana-de-açúcar", "category": "Cana-de-açúcar", "aggregationGroup": "cana", "includeInTotals": True, "sourceId": "cana", "note": "Área colhida, produção de cana e produtividade do XLS agrícola oficial."},
+]
+PRODUCT_BY_ID = {product["id"]: product for product in PRODUCTS}
+GRAIN_PRODUCTS = {p["id"]: p["name"] for p in PRODUCTS if p["sourceId"] == "graos"}
 COFFEE_PRODUCTS = {"7498": "Café Arábica", "7090": "Café Conillon"}
+
+
+def product_fields(product_id: str) -> dict:
+    product = PRODUCT_BY_ID[product_id]
+    return {
+        "productId": product["id"],
+        "category": product["category"],
+        "aggregationGroup": product["aggregationGroup"],
+        "includeInTotals": product["includeInTotals"],
+    }
 
 
 class PipelineError(RuntimeError):
@@ -150,7 +186,9 @@ def parse_cafe(raw: bytes, collected_at: str) -> list[dict]:
         season, _forecast, uf, _product, product_id = cols[:5]
         year = parse_year(season)
         uf = uf.upper()
-        if year is None or uf not in REGION_MAP or product_id not in COFFEE_PRODUCTS:
+        if product_id not in COFFEE_PRODUCTS:
+            raise PipelineError(f"produto novo ou desconhecido na série de café: {product_id}")
+        if year is None or uf not in REGION_MAP:
             continue
         # No arquivo de café, apesar dos nomes das colunas, os valores reais
         # são hectares, mil sacas de 60 kg e sacas por hectare.
@@ -175,6 +213,7 @@ def parse_cafe(raw: bytes, collected_at: str) -> list[dict]:
             "area": round2(area_ha / 1000),
             "timestamp": collected_at,
             "sourceId": "cafe",
+            **product_fields(product_id),
         })
     if not records:
         raise PipelineError("nenhum registro válido na Série Histórica Café")
@@ -190,19 +229,17 @@ def parse_graos(raw: bytes, collected_at: str) -> list[dict]:
         year = parse_year(season)
         uf = uf.upper()
         crop = GRAIN_PRODUCTS.get(product_id)
-        if year is None or uf not in REGION_MAP or crop is None:
+        if crop is None:
+            raise PipelineError(f"produto novo ou desconhecido na série de grãos: {product_id}")
+        if year is None or uf not in REGION_MAP:
             continue
         area_mil_ha = parse_number(cols[5])
         production_mil_t = parse_number(cols[6])
         productivity_t_ha = parse_number(cols[7])
         if area_mil_ha <= 0 and production_mil_t <= 0:
             continue
-        crop_id = {
-            "Soja": "soja", "Milho": "milho", "Trigo": "trigo",
-            "Arroz": "arroz", "Feijão": "feijao", "Algodão em pluma": "algodao",
-        }[crop]
         records.append({
-            "id": f"conab-{crop_id}-{uf}-{year}",
+            "id": f"conab-graos-{product_id}-{uf}-{year}",
             "year": year,
             "season": season.strip(),
             "state": uf,
@@ -213,13 +250,107 @@ def parse_graos(raw: bytes, collected_at: str) -> list[dict]:
             "area": round2(area_mil_ha),
             "timestamp": collected_at,
             "sourceId": "graos",
+            **product_fields(product_id),
         })
     if not records:
         raise PipelineError("nenhum registro válido na Série Histórica Grãos")
     return aggregate(records)
 
 
-PARSERS = {"cafe": parse_cafe, "graos": parse_graos}
+def _sheet_number(value) -> float:
+    if value in ("", None):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    return parse_number(str(value))
+
+
+def parse_cana_workbook(workbook, collected_at: str) -> list[dict]:
+    """Lê as três abas agrícolas oficiais: Área, Produtividade e Produção."""
+    expected_units = {
+        "Área": "mil hectares",
+        "Produtividade": "kg/ha",
+        "Produção": "mil toneladas",
+    }
+    sheets = {}
+    seasons: list[str] | None = None
+    values: dict[tuple[str, str], dict[str, float]] = {}
+    for sheet_name, unit in expected_units.items():
+        try:
+            sheet = workbook.sheet_by_name(sheet_name)
+        except Exception as exc:
+            raise PipelineError(f"aba da cana ausente: {sheet_name}") from exc
+        sheets[sheet_name] = sheet
+        title = " ".join(str(sheet.cell_value(1, 0)).split()).lower()
+        unit_text = " ".join(str(sheet.cell_value(4, 0)).split()).lower()
+        if "cana-de-açúcar" not in title or unit not in unit_text:
+            raise PipelineError(f"cabeçalho inesperado na aba da cana: {sheet_name}")
+        header = [str(sheet.cell_value(5, col)).strip() for col in range(sheet.ncols)]
+        if not header or header[0] != "REGIÃO/UF":
+            raise PipelineError(f"coluna REGIÃO/UF ausente na aba da cana: {sheet_name}")
+        sheet_seasons = [
+            value.split()[0] for value in header[1:] if parse_year(value)
+        ]
+        if len(sheet_seasons) < 10:
+            raise PipelineError(f"safras insuficientes na aba da cana: {sheet_name}")
+        if seasons is None:
+            seasons = sheet_seasons
+        elif sheet_seasons != seasons:
+            raise PipelineError("safras divergem entre abas da cana")
+        for row in range(6, sheet.nrows):
+            uf = str(sheet.cell_value(row, 0)).strip().upper()
+            if uf not in REGION_MAP:
+                continue
+            for index, season in enumerate(seasons, start=1):
+                values.setdefault((uf, season), {})[sheet_name] = _sheet_number(
+                    sheet.cell_value(row, index)
+                )
+    records = []
+    for (uf, season), item in sorted(values.items()):
+        area = item.get("Área", 0.0)
+        production = item.get("Produção", 0.0)
+        productivity = item.get("Produtividade", 0.0)
+        if area <= 0 and production <= 0:
+            continue
+        year = parse_year(season)
+        if year is None:
+            continue
+        if productivity <= 0 and area > 0:
+            productivity = production / area * 1000
+        records.append({
+            "id": f"conab-cana-{uf}-{year}",
+            "year": year,
+            "season": season,
+            "state": uf,
+            "region": REGION_MAP[uf],
+            "crop": "Cana-de-açúcar",
+            "production": round2(production),
+            "productivity": round2(productivity),
+            "area": round2(area),
+            "timestamp": collected_at,
+            "sourceId": "cana",
+            **product_fields("cana-agricola"),
+        })
+    if not records:
+        raise PipelineError("nenhum registro válido na Série Histórica Cana Agrícola")
+    return aggregate(records)
+
+
+def parse_cana(raw: bytes, collected_at: str) -> list[dict]:
+    try:
+        import xlrd
+    except ImportError as exc:
+        raise PipelineError(
+            "xlrd ausente; instale requirements-data.txt para ler o XLS da cana"
+        ) from exc
+    try:
+        workbook = xlrd.open_workbook(file_contents=raw)
+    except Exception as exc:
+        raise PipelineError(f"XLS da cana inválido: {exc}") from exc
+    return parse_cana_workbook(workbook, collected_at)
+
+
+PARSERS = {"cafe": parse_cafe, "graos": parse_graos, "cana": parse_cana}
 
 
 def fetch(source: Source, timeout: int = 60) -> bytes:
@@ -227,7 +358,7 @@ def fetch(source: Source, timeout: int = 60) -> bytes:
         source.url,
         headers={
             "User-Agent": "SantoGraal/1.0 (+https://github.com/levementesalgado/santo-graal)",
-            "Accept": "text/plain,*/*;q=0.8",
+            "Accept": "text/plain,application/vnd.ms-excel,*/*;q=0.8",
         },
     )
     try:
@@ -239,19 +370,46 @@ def fetch(source: Source, timeout: int = 60) -> bytes:
         raise PipelineError(f"{source.name}: falha ao baixar {source.url}: {exc}") from exc
 
 
+def catalog_with_counts(records: list[dict]) -> list[dict]:
+    catalog = []
+    for product in PRODUCTS:
+        own = [record for record in records if record["productId"] == product["id"]]
+        catalog.append({
+            **product,
+            "recordCount": len(own),
+            "firstYear": min((record["year"] for record in own), default=None),
+            "lastYear": max((record["year"] for record in own), default=None),
+            "stateCount": len({record["state"] for record in own}),
+        })
+    return catalog
+
+
+def validate_catalog(records: list[dict]) -> list[dict]:
+    catalog = catalog_with_counts(records)
+    missing = [product["name"] for product in catalog if product["recordCount"] == 0]
+    if missing:
+        raise PipelineError(f"produtos do catálogo sem registros: {', '.join(missing)}")
+    unknown = sorted({record["productId"] for record in records} - set(PRODUCT_BY_ID))
+    if unknown:
+        raise PipelineError(f"produtos fora do catálogo: {', '.join(unknown)}")
+    return catalog
+
+
 def content_hash(sources: list[dict], records: list[dict]) -> str:
     canonical = {
         "schemaVersion": SCHEMA_VERSION,
+        "products": sorted(catalog_with_counts(records), key=lambda product: product["id"]),
         "sources": [
             {key: source[key] for key in ("id", "name", "url", "sha256", "bytes", "recordCount")}
-            for source in sources
+            for source in sorted(sources, key=lambda source: source["id"])
         ],
         "records": [
             {key: record[key] for key in (
                 "id", "year", "season", "state", "region", "crop",
-                "production", "productivity", "area", "sourceId",
+                "production", "productivity", "area", "sourceId", "productId",
+                "category", "aggregationGroup", "includeInTotals",
             )}
-            for record in records
+            for record in sorted(records, key=lambda record: record["id"])
         ],
     }
     payload = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -280,6 +438,19 @@ def create_database(path: Path, sources: list[dict], records: list[dict], genera
               fetched_at TEXT NOT NULL,
               record_count INTEGER NOT NULL CHECK (record_count > 0)
             );
+            CREATE TABLE products (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              category TEXT NOT NULL,
+              aggregation_group TEXT NOT NULL,
+              include_in_totals INTEGER NOT NULL CHECK (include_in_totals IN (0, 1)),
+              source_id TEXT NOT NULL REFERENCES sources(id),
+              note TEXT NOT NULL,
+              record_count INTEGER NOT NULL CHECK (record_count > 0),
+              first_year INTEGER NOT NULL,
+              last_year INTEGER NOT NULL,
+              state_count INTEGER NOT NULL CHECK (state_count > 0)
+            );
             CREATE TABLE records (
               id TEXT PRIMARY KEY,
               year INTEGER NOT NULL CHECK (year BETWEEN 1900 AND 2100),
@@ -291,11 +462,17 @@ def create_database(path: Path, sources: list[dict], records: list[dict], genera
               productivity_kg_ha REAL NOT NULL CHECK (productivity_kg_ha >= 0),
               area_mil_ha REAL NOT NULL CHECK (area_mil_ha >= 0),
               source_id TEXT NOT NULL REFERENCES sources(id),
+              product_id TEXT NOT NULL REFERENCES products(id),
+              category TEXT NOT NULL,
+              aggregation_group TEXT NOT NULL,
+              include_in_totals INTEGER NOT NULL CHECK (include_in_totals IN (0, 1)),
               collected_at TEXT NOT NULL
             );
             CREATE INDEX idx_records_year ON records(year);
             CREATE INDEX idx_records_state ON records(state);
             CREATE INDEX idx_records_crop ON records(crop);
+            CREATE INDEX idx_records_product ON records(product_id);
+            CREATE INDEX idx_records_category ON records(category);
             CREATE INDEX idx_records_year_state_crop ON records(year, state, crop);
             """
         )
@@ -319,15 +496,35 @@ def create_database(path: Path, sources: list[dict], records: list[dict], genera
         )
         db.executemany(
             """
-            INSERT INTO records(
-              id, year, season, state, region, crop, production_mil_t,
-              productivity_kg_ha, area_mil_ha, source_id, collected_at
+            INSERT INTO products(
+              id, name, category, aggregation_group, include_in_totals,
+              source_id, note, record_count, first_year, last_year, state_count
             ) VALUES (
-              :id, :year, :season, :state, :region, :crop, :production,
-              :productivity, :area, :sourceId, :timestamp
+              :id, :name, :category, :aggregationGroup, :includeInTotals,
+              :sourceId, :note, :recordCount, :firstYear, :lastYear, :stateCount
             )
             """,
-            records,
+            [
+                {**product, "includeInTotals": int(product["includeInTotals"])}
+                for product in validate_catalog(records)
+            ],
+        )
+        db.executemany(
+            """
+            INSERT INTO records(
+              id, year, season, state, region, crop, production_mil_t,
+              productivity_kg_ha, area_mil_ha, source_id, product_id,
+              category, aggregation_group, include_in_totals, collected_at
+            ) VALUES (
+              :id, :year, :season, :state, :region, :crop, :production,
+              :productivity, :area, :sourceId, :productId, :category,
+              :aggregationGroup, :includeInTotals, :timestamp
+            )
+            """,
+            [
+                {**record, "includeInTotals": int(record["includeInTotals"])}
+                for record in records
+            ],
         )
         db.commit()
         db.execute("VACUUM")
@@ -349,6 +546,17 @@ def read_database(path: Path) -> dict:
             }
             for row in db.execute("SELECT * FROM sources ORDER BY id")
         ]
+        products = [
+            {
+                "id": row["id"], "name": row["name"], "category": row["category"],
+                "aggregationGroup": row["aggregation_group"],
+                "includeInTotals": bool(row["include_in_totals"]),
+                "sourceId": row["source_id"], "note": row["note"],
+                "recordCount": row["record_count"], "firstYear": row["first_year"],
+                "lastYear": row["last_year"], "stateCount": row["state_count"],
+            }
+            for row in db.execute("SELECT * FROM products ORDER BY category, name, id")
+        ]
         records = [
             {
                 "id": row["id"], "year": row["year"], "season": row["season"],
@@ -356,10 +564,15 @@ def read_database(path: Path) -> dict:
                 "production": row["production_mil_t"],
                 "productivity": row["productivity_kg_ha"],
                 "area": row["area_mil_ha"], "timestamp": row["collected_at"],
-                "sourceId": row["source_id"],
+                "sourceId": row["source_id"], "productId": row["product_id"],
+                "category": row["category"],
+                "aggregationGroup": row["aggregation_group"],
+                "includeInTotals": bool(row["include_in_totals"]),
             }
             for row in db.execute("SELECT * FROM records ORDER BY year, state, crop, id")
         ]
+        if products != sorted(catalog_with_counts(records), key=lambda p: (p["category"], p["name"], p["id"])):
+            raise PipelineError("catálogo de produtos do SQLite diverge dos registros")
     expected = metadata.get("content_hash")
     actual = content_hash(sources, records)
     if expected != actual:
@@ -374,6 +587,7 @@ def read_database(path: Path) -> dict:
             "area": metadata["area_unit"],
         },
         "sources": sources,
+        "products": products,
         "records": records,
     }
 
@@ -426,6 +640,7 @@ def collect(
         })
         records.extend(parsed)
     records = aggregate(records)
+    validate_catalog(records)
     # A contagem por fonte continua sendo a do parser antes da soma entre fontes.
     digest = content_hash(source_rows, records)
 
@@ -456,6 +671,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-db", type=Path, default=DEFAULT_PUBLIC_DB)
     parser.add_argument("--cafe-file", type=Path, help="usa arquivo local da série de café")
     parser.add_argument("--graos-file", type=Path, help="usa arquivo local da série de grãos")
+    parser.add_argument("--cana-file", type=Path, help="usa XLS local da série agrícola de cana")
     parser.add_argument("--export-only", action="store_true", help="exporta do SQLite existente")
     parser.add_argument("--check", action="store_true", help="valida SQLite e JSON existente")
     args = parser.parse_args(argv)
@@ -479,6 +695,8 @@ def main(argv: list[str] | None = None) -> int:
             local_files["cafe"] = args.cafe_file
         if args.graos_file:
             local_files["graos"] = args.graos_file
+        if args.cana_file:
+            local_files["cana"] = args.cana_file
         changed, snapshot = collect(args.db, args.json, args.public_db, local_files)
         state = "atualizado" if changed else "sem mudança"
         print(

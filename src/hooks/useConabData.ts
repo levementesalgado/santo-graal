@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'preact/hooks'
 import {
   fetchAllConabData,
   fetchAvailableStates,
@@ -9,54 +9,40 @@ import {
 } from '@/api/snapshot'
 import type { ConabFilters, ConabRecord, ConabSnapshot } from '@/types'
 
-export const QUERY_KEYS = {
-  snapshot: ['conab', 'snapshot'] as const,
-  allData: ['conab', 'all'] as const,
-  filtered: (filters: ConabFilters) => ['conab', 'filtered', filters] as const,
-  byState: (state: string) => ['conab', 'state', state] as const,
-  years: ['conab', 'years'] as const,
-  states: ['conab', 'states'] as const,
+interface QueryState<T> { data: T | undefined; isLoading: boolean; isError: boolean; error: Error | null }
+
+// Cache simples em memória: o snapshot é estático e compartilhado entre páginas.
+const cache = new Map<string, Promise<unknown>>()
+function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  let promise = cache.get(key) as Promise<T> | undefined
+  if (!promise) {
+    promise = fn().catch(error => { cache.delete(key); throw error })
+    cache.set(key, promise)
+  }
+  return promise
+}
+export function invalidateConabCache() { cache.clear() }
+
+function useAsync<T>(key: string, fn: () => Promise<T>, enabled = true): QueryState<T> {
+  const [state, setState] = useState<QueryState<T>>({ data: undefined, isLoading: enabled, isError: false, error: null })
+  useEffect(() => {
+    if (!enabled) { setState({ data: undefined, isLoading: false, isError: false, error: null }); return }
+    let alive = true
+    setState(prev => ({ ...prev, isLoading: true }))
+    cached(key, fn).then(
+      data => { if (alive) setState({ data, isLoading: false, isError: false, error: null }) },
+      (error: Error) => { if (alive) setState({ data: undefined, isLoading: false, isError: true, error }) },
+    )
+    return () => { alive = false }
+  }, [key, enabled])
+  return state
 }
 
-export const useConabSnapshot = () =>
-  useQuery<ConabSnapshot>({
-    queryKey: QUERY_KEYS.snapshot,
-    queryFn: loadConabSnapshot,
-    staleTime: 1000 * 60 * 30,
-  })
-
-export const useAllConabData = () =>
-  useQuery<ConabRecord[]>({
-    queryKey: QUERY_KEYS.allData,
-    queryFn: fetchAllConabData,
-    staleTime: 1000 * 60 * 30,
-  })
-
+export const useConabSnapshot = () => useAsync<ConabSnapshot>('snapshot', loadConabSnapshot)
+export const useAllConabData = () => useAsync<ConabRecord[]>('all', fetchAllConabData)
 export const useFilteredConabData = (filters: ConabFilters) =>
-  useQuery<ConabRecord[]>({
-    queryKey: QUERY_KEYS.filtered(filters),
-    queryFn: () => fetchFilteredData(filters),
-    staleTime: 1000 * 60 * 30,
-  })
-
+  useAsync<ConabRecord[]>(`filtered:${JSON.stringify(filters)}`, () => fetchFilteredData(filters))
 export const useStateConabData = (state: string) =>
-  useQuery<ConabRecord[]>({
-    queryKey: QUERY_KEYS.byState(state),
-    queryFn: () => fetchDataByState(state),
-    enabled: !!state,
-    staleTime: 1000 * 60 * 30,
-  })
-
-export const useAvailableYears = () =>
-  useQuery<number[]>({
-    queryKey: QUERY_KEYS.years,
-    queryFn: fetchAvailableYears,
-    staleTime: 1000 * 60 * 30,
-  })
-
-export const useAvailableStates = () =>
-  useQuery<string[]>({
-    queryKey: QUERY_KEYS.states,
-    queryFn: fetchAvailableStates,
-    staleTime: 1000 * 60 * 30,
-  })
+  useAsync<ConabRecord[]>(`state:${state}`, () => fetchDataByState(state), !!state)
+export const useAvailableYears = () => useAsync<number[]>('years', fetchAvailableYears)
+export const useAvailableStates = () => useAsync<string[]>('states', fetchAvailableStates)

@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useMemo } from 'preact/hooks';
+import { motion } from '@/lib/motion';
 import {
   TrendingUp,
   Zap,
@@ -11,7 +11,7 @@ import {
   BrainCircuit,
   Sigma,
   Loader2
-} from 'lucide-react';
+} from 'lucide-preact';
 import {
   runPredictiveModel,
   analyzeSeasonalTrends,
@@ -19,6 +19,7 @@ import {
   seriesFor
 } from '@/lib/analytics';
 import { PredictionChart, TimeSeriesChart } from '@/components/Charts';
+import { ProductOptions } from '@/components/ProductOptions';
 import {
   MetricsCard,
   InsightCard,
@@ -27,6 +28,7 @@ import {
 } from '@/components/Analytics';
 import { useAllConabData, useStateConabData, useAvailableStates } from '@/hooks/useConabData';
 import type { ConabRecord, Prediction, SeasonalTrend } from '@/types';
+import { formatNumberPtBr, formatPercentPtBr, variationArrow, variationTone } from '@/lib/format';
 
 const springTransition = {
   type: "spring" as const,
@@ -83,7 +85,7 @@ export default function Predictions() {
             Modelagem Preditiva & <span className="text-primary">Projeções de Safra</span>
           </h1>
           <p className="text-muted-foreground max-w-2xl">
-            Ensemble de regressões e suavização sobre a série anual da UF e cultura selecionadas.
+            Ensemble simples selecionado por backtest de origem móvel sobre a série anual da UF e cultura selecionadas. Intervalo nominal de 80% calibrado pelos resíduos do backtest.
           </p>
         </div>
 
@@ -92,7 +94,7 @@ export default function Predictions() {
             <label className="text-[10px] uppercase font-bold text-muted-foreground">Estado</label>
             <select
               value={selectedState}
-              onChange={(e) => setSelectedState(e.target.value)}
+              onChange={(e) => setSelectedState((e.target as HTMLSelectElement).value)}
               className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
             >
               {availableStates.map(s => (
@@ -104,19 +106,17 @@ export default function Predictions() {
             <label className="text-[10px] uppercase font-bold text-muted-foreground">Cultura</label>
             <select
               value={effectiveCrop}
-              onChange={(e) => setSelectedCrop(e.target.value)}
+              onChange={(e) => setSelectedCrop((e.target as HTMLSelectElement).value)}
               className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
             >
-              {availableCrops.map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
+              <ProductOptions data={stateData} />
             </select>
           </div>
           <div className="flex flex-col px-3 border-l border-border">
             <label className="text-[10px] uppercase font-bold text-muted-foreground">Horizonte</label>
             <select
               value={horizon}
-              onChange={(e) => setHorizon(Number(e.target.value))}
+              onChange={(e) => setHorizon(Number((e.target as HTMLSelectElement).value))}
               className="bg-transparent font-semibold text-sm outline-none cursor-pointer"
             >
               <option value={3}>3 Anos</option>
@@ -133,18 +133,18 @@ export default function Predictions() {
             metric={`Produção Estimada ${firstPrediction?.targetYear ?? "sem série"}`}
             value={firstPrediction?.predictedValue || 0}
             unit="mil toneladas"
-            trend={firstPrediction?.growthRate > 0 ? 'up' : 'down'}
-            subtitle={`Variação de ${firstPrediction?.growthRate.toFixed(2) ?? "0"}% vs. ${lastObservedYear}`}
+            trend={firstPrediction ? variationTone(firstPrediction.growthRate, 2) : 'stable'}
+            subtitle={`Variação do próximo ano: ${firstPrediction ? formatPercentPtBr(firstPrediction.growthRate, 2, { signed: true }) : '0,00%'} vs. ${lastObservedYear}`}
           />
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springTransition, delay: 0.2 }}>
           <MetricsCard
-            metric="Índice de Ajuste"
-            value={(firstPrediction?.confidenceScore || 0) * 100}
-            unit="/100"
+            metric="Erro no Backtest (WAPE)"
+            value={(firstPrediction?.backtestWape ?? 0) * 100}
+            unit="%"
             trend="stable"
-            subtitle="R² e concordância do ensemble, não é acurácia"
+            subtitle={firstPrediction ? `Baseline naive: ${formatPercentPtBr((firstPrediction.baselineWape ?? 0) * 100, 1)} · ${firstPrediction.backtestOrigins ?? 0} origens` : 'Sem série suficiente'}
           />
         </motion.div>
 
@@ -221,7 +221,7 @@ export default function Predictions() {
 
           <InsightCard
             title="Análise de Cenários"
-            description={`Baseado nos dados históricos de ${selectedState}, o modelo aponta tendência ${trends.trendDirection.toLowerCase()} com volatilidade de ${trends.volatility.toFixed(1)}%.`}
+            description={`O card acima mostra a variação prevista para ${firstPrediction?.targetYear ?? 'o próximo ano'} frente a ${lastObservedYear}. Separadamente, o CAGR histórico da série é ${formatPercentPtBr(trends.cagr, 2, { signed: true })} ao ano, classificado como tendência ${trends.trendDirection.toLowerCase()} no longo prazo. Os dois sinais podem diferir. Volatilidade histórica: ${formatPercentPtBr(trends.volatility, 1)}.`}
             technicalNote="Sem validação fora da amostra nesta página. Trate como cenário, não promessa."
             icon={Info}
           />
@@ -245,7 +245,7 @@ export default function Predictions() {
           title="Como ler esta projeção"
           recommendations={[
             `A série usa ${trends.observations} observações anuais de ${effectiveCrop} em ${selectedState}, até ${lastObservedYear}.`,
-            `CAGR histórico da série: ${trends.cagr >= 0 ? '+' : ''}${trends.cagr.toFixed(2)}% ao ano.`,
+            `CAGR histórico da série: ${formatPercentPtBr(trends.cagr, 2, { signed: true })} ao ano. Ele resume o longo prazo e não é a variação prevista para o próximo ano.`,
             'A faixa exibida vem da dispersão entre modelos do ensemble e do R². Não é intervalo de confiança de 95%.',
             'Clima, preço, área plantada e política agrícola não entram no snapshot nem no modelo.'
           ]}
@@ -268,7 +268,7 @@ export default function Predictions() {
                 <span className="font-bold">{p.targetYear}</span>
                 <div className="text-right">
                   <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
-                  <div className="text-[10px] text-primary">{p.growthRate >= 0 ? "↑" : "↓"} {p.growthRate.toFixed(1)}% | índice {(p.confidenceScore * 100).toFixed(0)}/100</div>
+                  <div className={`text-[10px] font-semibold ${variationTone(p.growthRate, 1) === 'up' ? 'text-emerald-600' : variationTone(p.growthRate, 1) === 'down' ? 'text-rose-600' : 'text-muted-foreground'}`}>{variationArrow(p.growthRate, 1)} {formatPercentPtBr(p.growthRate, 1, { signed: true })} | faixa {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div>
                 </div>
               </div>
             ))}

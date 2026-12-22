@@ -47,6 +47,16 @@ describe('agregações CONAB', () => {
     expect(aggregateByStateYear(data)).toHaveLength(2)
   })
 
+  it('não soma formas derivadas do algodão junto da pluma, mas permite recorte isolado', () => {
+    const data = [
+      record({ crop: 'Algodão em pluma', production: 18, area: 10, aggregationGroup: 'algodao', includeInTotals: true }),
+      record({ crop: 'Caroço de algodão', production: 12, area: 10, aggregationGroup: 'algodao', includeInTotals: false }),
+      record({ crop: 'Algodão em caroço', production: 30, area: 10, aggregationGroup: 'algodao', includeInTotals: false }),
+    ]
+    expect(aggregateByYear(data)[0].production).toBe(18)
+    expect(aggregateByYear(data.filter(d => d.crop === 'Caroço de algodão'))[0].production).toBe(12)
+  })
+
   it('ignora ano parcial como referência nacional', () => {
     const broad = Array.from({ length: 60 }, (_, i) => record({
       id: `broad-${i}`,
@@ -80,6 +90,11 @@ describe('agregações CONAB', () => {
     }))
     const predictions = runPredictiveModel(data, 3)
     expect(predictions.map(p => p.targetYear)).toEqual([2027, 2028, 2029])
-    expect(predictions[0].confidenceScore).toBeGreaterThan(0)
+    // Sem índice de ajuste inventado: métricas reais do backtest, e
+    // cobertura null enquanto a série é curta demais para medi-la.
+    expect(predictions[0].backtestWape).toBeGreaterThanOrEqual(0)
+    expect(predictions[0].baselineWape).toBeGreaterThan(0)
+    expect(predictions[0].intervalCoverage).toBeNull()
+    expect(predictions[0].confidenceScore).toBe(0)
   })
 })

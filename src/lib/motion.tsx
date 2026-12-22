@@ -1,3 +1,18 @@
+import { h } from 'preact'
+import type { ComponentChildren } from 'preact'
+
+// Substituto leve do framer-motion: renderiza o elemento direto, sem
+// animação JS na main thread (causa de travamento no Firefox).
+const DROP = new Set(['initial','animate','exit','transition','whileHover','whileTap','whileInView','viewport','variants','layout','drag'])
+function make(tag: string) {
+  return function MotionEl(props: Record<string, unknown> & { children?: ComponentChildren }) {
+    const clean: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(props)) if (!DROP.has(k)) clean[k] = v
+    return h(tag, clean, props.children)
+  }
+}
+export const motion = new Proxy({}, { get: (_t, tag: string) => make(tag) }) as Record<string, ReturnType<typeof make>>
+export function AnimatePresence({ children }: { children?: ComponentChildren; mode?: string }) { return <>{children}</> }
 export const springPresets = {
   snappy: { type: "spring", stiffness: 400, damping: 30 },
   gentle: { type: "spring", stiffness: 300, damping: 35 },

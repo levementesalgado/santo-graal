@@ -1,18 +1,19 @@
-import React, { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { TrendingUp, Map as MapIcon, Zap, BarChart3, Layers, ChevronRight, Activity, Target, Loader2 } from 'lucide-react';
+import { useState, useMemo } from 'preact/hooks';
+import { motion } from '@/lib/motion';
+import { TrendingUp, Map as MapIcon, Zap, BarChart3, Layers, ChevronRight, Activity, Target, Loader2 } from 'lucide-preact';
 import { ROUTE_PATHS } from '@/lib/index';
 import { TimeSeriesChart, EfficiencyHeatmap, RegionalBarChart } from '@/components/Charts';
 import { MetricsCard, AnomalyAlert, InsightCard, RecommendationPanel } from '@/components/Analytics';
 import { FilterPanel } from '@/components/Filters';
-import { Link } from 'react-router-dom';
+import { Link } from '@/lib/router';
 import { useAllConabData, useFilteredConabData, useAvailableYears, useAvailableStates, useConabSnapshot } from '@/hooks/useConabData';
-import { aggregateByYear, analyzeSeasonalTrends, detectAnomalies, referenceYear, summarizeRecords } from '@/lib/analytics';
+import { aggregateByYear, analyzeSeasonalTrends, detectAnomalies, recordsForTotals, referenceYear, summarizeRecords } from '@/lib/analytics';
+import { formatPercentPtBr } from '@/lib/format';
 import type { ConabRecord, ConabFilters } from '@/types';
 
 const Dashboard = () => {
   const [filters, setFilters] = useState<ConabFilters>({
-    years: [], states: [], crops: [], metric: 'production', minProductivity: 0, comparisonMode: false,
+    years: [], states: [], crops: [], categories: [], metric: 'production', minProductivity: 0, comparisonMode: false,
   });
 
   const { data: allData = [] as ConabRecord[], isLoading: isLoadingAll } = useAllConabData();
@@ -22,7 +23,7 @@ const Dashboard = () => {
   const { data: snapshot } = useConabSnapshot();
 
   const isLoading = isLoadingAll || isLoadingFiltered;
-  const hasFilters = filters.years.length > 0 || filters.states.length > 0 || filters.crops.length > 0;
+  const hasFilters = filters.years.length > 0 || filters.states.length > 0 || filters.crops.length > 0 || (filters.categories?.length ?? 0) > 0;
   const refYear = useMemo(() => referenceYear(allData), [allData]);
   const activeData: ConabRecord[] = useMemo(() => {
     if (!hasFilters) return allData.filter(d => d.year === refYear);
@@ -43,10 +44,11 @@ const Dashboard = () => {
   const nationalAnomalies = useMemo(() => detectAnomalies(allData.filter(d => d.year <= refYear)), [allData, refYear]);
   const topCrop = useMemo(() => {
     const totals = new Map<string, number>();
-    activeData.forEach(d => totals.set(d.crop, (totals.get(d.crop) ?? 0) + d.production));
+    recordsForTotals(activeData).forEach(d => totals.set(d.crop, (totals.get(d.crop) ?? 0) + d.production));
     return [...totals.entries()].sort((a, b) => b[1] - a[1])[0];
   }, [activeData]);
   const annualCoverage = useMemo(() => aggregateByYear(allData), [allData]);
+  const availableCrops = useMemo(() => [...new Set(allData.map(d => d.crop))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [allData]);
 
   return (
     <div className="min-h-screen bg-background p-6 lg:p-10 space-y-8">
@@ -63,7 +65,7 @@ const Dashboard = () => {
             <p className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Snapshot gerado</p>
             <p className="text-sm font-mono font-semibold">{isLoading ? '...' : stats.lastSync}</p>
           </div>
-          <Link to={ROUTE_PATHS.DATA_MANAGEMENT} className="p-2 hover:bg-muted rounded-xl transition-colors text-primary" title="Gerenciar Dados">
+          <Link to={ROUTE_PATHS.DATA_MANAGEMENT} className="p-2 hover:bg-muted rounded-xl transition-colors text-primary" title="Gestão de Dados">
             <Layers size={20} />
           </Link>
         </motion.div>
@@ -78,7 +80,7 @@ const Dashboard = () => {
       {!isLoading && (
         <>
           <section className="relative z-10">
-            <FilterPanel availableYears={availableYears} availableStates={availableStates} onFilterChange={setFilters} />
+            <FilterPanel availableYears={availableYears} availableStates={availableStates} availableProducts={snapshot?.products ?? []} availableCrops={availableCrops} onFilterChange={setFilters} />
           </section>
 
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -108,8 +110,8 @@ const Dashboard = () => {
                 <div className="bg-card border border-border rounded-3xl p-6 shadow-sm flex flex-col">
                   <div className="flex items-center gap-2 mb-4"><Target className="text-accent" /><h3 className="text-lg font-bold">Insights Algorítmicos</h3></div>
                   <div className="flex-1 space-y-4">
-                    <InsightCard title="Cobertura do snapshot" description={`${allData.length.toLocaleString('pt-BR')} registros em ${annualCoverage.length} anos. O ano de referência nacional é ${refYear}; anos parciais posteriores não entram na comparação principal.`} technicalNote="Referência: último ano com pelo menos 50 registros e 5 culturas." icon={BarChart3} />
-                    <InsightCard title="Volatilidade nacional" description={`A produção anual agregada variou com RMS de ${nationalTrend.volatility.toFixed(1)}% entre anos consecutivos e CAGR de ${nationalTrend.cagr >= 0 ? '+' : ''}${nationalTrend.cagr.toFixed(2)}% ao ano nos últimos 10 anos até o ano de referência.`} technicalNote={`Cultura líder no recorte: ${topCrop?.[0] ?? 'sem dados'}.`} icon={Zap} />
+                    <InsightCard title="Cobertura do snapshot" description={`${allData.length.toLocaleString('pt-BR')} registros, ${snapshot?.products.length ?? 0} produtos e ${annualCoverage.length} anos. O ano de referência nacional é ${refYear}; anos parciais posteriores não entram na comparação principal.`} technicalNote="Totais gerais usam a forma canônica do algodão. A fonte de inverno salta de 2025 para 2027, sem 2026." icon={BarChart3} />
+                    <InsightCard title="Volatilidade nacional" description={`A produção anual agregada variou com RMS de ${formatPercentPtBr(nationalTrend.volatility, 1)} entre anos consecutivos e CAGR de ${formatPercentPtBr(nationalTrend.cagr, 2, { signed: true })} ao ano nos últimos 10 anos até o ano de referência.`} technicalNote={`Cultura líder no recorte: ${topCrop?.[0] ?? 'sem dados'}.`} icon={Zap} />
                   </div>
                 </div>
               </div>
@@ -118,7 +120,7 @@ const Dashboard = () => {
             <motion.div initial={{ opacity: 0, x: 20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} className="space-y-6">
               <div className="bg-card border border-border rounded-3xl p-6 shadow-sm h-fit">
                 <div className="flex items-center gap-2 mb-4"><TrendingUp className="text-primary" /><h3 className="text-lg font-bold">Matriz de Eficiência (Heatmap)</h3></div>
-                <div className="h-[350px] overflow-hidden"><EfficiencyHeatmap data={hasFilters ? filteredData : allData} /></div>
+                <EfficiencyHeatmap data={hasFilters ? filteredData : allData} columns={1} />
               </div>
               <div className="space-y-4">
                 <h4 className="text-sm font-bold text-muted-foreground uppercase tracking-widest px-2">Alertas e Recomendações</h4>
@@ -128,7 +130,7 @@ const Dashboard = () => {
                   <p className="px-2 text-sm text-muted-foreground">Nenhum ano nacional ficou fora do intervalo interquartil dos resíduos da tendência.</p>
                 )}
                 {activeData.length > 0 && (
-                  <RecommendationPanel title="Leitura do recorte" recommendations={[`Recorte atual: ${periodLabel}, com ${stats.recordCount} registro(s).`, 'Produtividade agregada é ponderada pela área; comparar culturas diferentes exige selecionar uma cultura.', `Ano de referência nacional: ${refYear}. Anos parciais posteriores ficam fora dos cards principais.`]} />
+                  <RecommendationPanel title="Leitura do recorte" recommendations={[`Recorte atual: ${periodLabel}, com ${stats.recordCount} registro(s).`, 'Produtividade agregada é ponderada pela área; comparar culturas diferentes exige selecionar uma cultura.', 'Caroço e algodão em caroço ficam fora dos totais gerais para não duplicar a pluma.', `Ano de referência nacional: ${refYear}. Anos parciais posteriores ficam fora dos cards principais.`]} />
                 )}
                 <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
                   <p className="text-xs font-mono text-primary/80 leading-relaxed">* Valores calculados do snapshot SQLite publicado. Produtividade agregada é ponderada pela área.</p>
