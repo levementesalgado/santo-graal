@@ -103,24 +103,28 @@ export default function Regional() {
         </div>
 
         <div className="control-bar">
-          <label className="text-xs font-semibold text-muted-foreground">Ano
-            <select value={effectiveYear} onChange={e => setSelectedYear(Number((e.target as HTMLSelectElement).value))} className="control-select ml-2">
+          <label className="control-field min-w-[112px]">
+            <span className="control-label">Ano</span>
+            <select value={effectiveYear} onChange={e => setSelectedYear(Number((e.target as HTMLSelectElement).value))} className="control-select">
               {availableYears.map(year => <option key={year} value={year}>{year}{year > refYear ? ' (parcial)' : ''}</option>)}
             </select>
           </label>
-          <label className="text-xs font-semibold text-muted-foreground">Cultura
-            <select value={selectedCrop} onChange={e => setSelectedCrop((e.target as HTMLSelectElement).value)} className="control-select ml-2">
+          <label className="control-field min-w-[180px] flex-1">
+            <span className="control-label">Cultura</span>
+            <select value={selectedCrop} onChange={e => setSelectedCrop((e.target as HTMLSelectElement).value)} className="control-select">
               <ProductOptions data={allData} includeAll />
             </select>
           </label>
           {regions.map((region) => (
             <button
               key={region}
+              type="button"
+              aria-pressed={selectedRegion === region}
               onClick={() => setSelectedRegion(region)}
-              className={`rounded-full px-3 py-2 text-xs font-semibold transition-colors border ${
+              className={`control-chip ${
                 selectedRegion === region
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-card text-muted-foreground border-border hover:border-primary/50'
+                ? 'border-primary bg-primary text-primary-foreground shadow-[0_6px_18px_rgb(0_0_0/0.22)]'
+                : 'border-border bg-background/70 text-muted-foreground hover:border-primary/50 hover:text-foreground active:bg-muted'
               }`}
             >
               {region}
