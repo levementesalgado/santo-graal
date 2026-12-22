@@ -161,9 +161,9 @@ export default function Regional() {
                 <p className="text-xs text-muted-foreground mb-4">{item.region}</p>
 
                 <div className="space-y-3">
-                  <div className="flex justify-between items-end">
-                    <span className="text-xs text-muted-foreground">Produtividade ponderada em {effectiveYear}</span>
-                    <span className="numeric font-bold">{formatNumberPtBr(item.avgProductivity, 0)} <small className="font-sans text-[10px]">kg/ha</small></span>
+                  <div className="flex items-end justify-between gap-3">
+                    <span className="min-w-0 text-xs text-muted-foreground">Produtividade ponderada em {effectiveYear}</span>
+                    <span className="numeric shrink-0 whitespace-nowrap text-right font-bold">{formatNumberPtBr(item.avgProductivity, 0)} <small className="font-sans text-[10px]">kg/ha</small></span>
                   </div>
                   <div className="w-full bg-muted rounded-full h-1.5">
                     <div
