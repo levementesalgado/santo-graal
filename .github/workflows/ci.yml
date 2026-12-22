@@ -53,7 +53,19 @@ jobs:
         run: |
           mkdir -p /tmp/site/santo-graal artifacts/screenshots
           cp -r dist/. /tmp/site/santo-graal/
-          python3 -m http.server 4173 --directory /tmp/site > /tmp/http.log 2>&1 &
+          cat > /tmp/spa_server.py <<'PY'
+          import http.server, os
+          class Handler(http.server.SimpleHTTPRequestHandler):
+              def __init__(self, *args, **kwargs):
+                  super().__init__(*args, directory='/tmp/site', **kwargs)
+              def do_GET(self):
+                  path = self.translate_path(self.path.split('?')[0])
+                  if not os.path.exists(path) and self.path.startswith('/santo-graal/'):
+                      self.path = '/santo-graal/index.html'
+                  return super().do_GET()
+          http.server.ThreadingHTTPServer(('127.0.0.1', 4173), Handler).serve_forever()
+          PY
+          python3 /tmp/spa_server.py > /tmp/http.log 2>&1 &
           echo $! > /tmp/http.pid
           sleep 2
           for spec in "mobile 390,844" "desktop 1440,1000"; do
