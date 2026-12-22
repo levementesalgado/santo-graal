@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'preact/hooks';
 import { motion } from '@/lib/motion';
 import { TrendingUp, Target, BarChart3, Info, Cpu, ArrowRightLeft, AlertTriangle, History, Loader2 } from 'lucide-preact';
-import { TimeSeriesChart, ProductivityScatter, PredictionChart } from '@/components/Charts';
+import { TimeSeriesChart, ProductivityScatter, PredictionChart, EfficiencyHeatmap } from '@/components/Charts';
 import { MetricsCard, AnomalyAlert, RecommendationPanel, InsightCard } from '@/components/Analytics';
 import { ProductOptions } from '@/components/ProductOptions';
 import { analyzeSeasonalTrends, detectAnomalies, generateRegionalRecommendations, referenceYear, runPredictiveModel, seriesFor, weightedProductivity } from '@/lib/analytics';
-import { IMAGES } from '@/assets/images';
 import { formatNumberPtBr, formatPercentPtBr } from '@/lib/format';
 import { useAllConabData, useStateConabData, useAvailableStates } from '@/hooks/useConabData';
 import type { ConabRecord, Prediction, SeasonalTrend } from '@/types';
@@ -110,7 +109,7 @@ const Analytics = () => {
             </section>
             <section className="bg-card rounded-3xl border border-border p-6 shadow-sm">
               <div className="flex items-center gap-3 mb-6"><TrendingUp className="w-5 h-5 text-primary" /><h3 className="text-lg font-bold">Evolução de Produtividade</h3></div>
-              <div className="h-[250px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} /></div>
+              <div className="h-[250px]"><TimeSeriesChart data={seriesData} selectedState={selectedState} metric="productivity" /></div>
             </section>
           </div>
         </motion.div>
@@ -121,15 +120,15 @@ const Analytics = () => {
           <div className="bg-accent/10 border border-accent/20 rounded-3xl p-6">
             <h4 className="font-bold text-accent-foreground mb-4 flex items-center gap-2"><AlertTriangle className="w-4 h-4" />Aviso de Risco</h4>
             <div className="space-y-3">
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Observações anuais:</span><span className="font-mono font-bold">{seasonalAnalysis.observations}</span></div>
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Variações consecutivas:</span><span className="font-mono font-bold">{seasonalAnalysis.changes}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Observações anuais:</span><span className="numeric font-bold">{seasonalAnalysis.observations}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Variações consecutivas:</span><span className="numeric font-bold">{seasonalAnalysis.changes}</span></div>
               <p className="text-xs text-accent-foreground/80 leading-relaxed">A volatilidade exibida vem só das variações anuais desta série. O snapshot não traz clima, preço ou custo, então a página não estima incerteza climática.</p>
             </div>
           </div>
-          <div className="rounded-3xl border border-border overflow-hidden">
-            <img src={IMAGES.PRODUTIVIDADE_MEDIA_UF_5} alt="Referência Produtividade" className="w-full h-48 object-cover opacity-60 grayscale hover:grayscale-0 transition-all" />
-            <div className="p-4 bg-card"><p className="text-[10px] text-muted-foreground uppercase tracking-widest">Referência Visual</p><p className="text-sm font-semibold">Mapa de Calor de Eficiência</p></div>
-          </div>
+          <section aria-label="Mapa de Calor de Eficiência">
+            <EfficiencyHeatmap data={allData.filter(d => d.crop === effectiveCrop)} />
+            <p className="px-2 pt-2 text-xs text-muted-foreground">Mapa de Calor de Eficiência de {effectiveCrop}, com anos recentes primeiro e valor em cada célula.</p>
+          </section>
         </motion.aside>
       </div>
 
@@ -150,7 +149,7 @@ const Analytics = () => {
                 {predictions.map((p: Prediction, i: number) => (
                   <div key={i} className="flex items-center justify-between p-3 bg-card rounded-xl border border-border">
                     <span className="font-bold text-sm">{p.targetYear}</span>
-                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Faixa: {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div></div>
+                    <div className="text-right"><div className="numeric text-sm">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Faixa: {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div></div>
                   </div>
                 ))}
               </div>

@@ -199,3 +199,13 @@
     @apply bg-muted-foreground/20 rounded-full hover:bg-muted-foreground/40;
   }
 }
+
+@layer utilities {
+  /* Números grandes em sans tabular: a vírgula decimal não ganha o respiro
+     largo da fonte mono, que fazia 1.065.782,09 parecer ter espaço. */
+  .numeric {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}

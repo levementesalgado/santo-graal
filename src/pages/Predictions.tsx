@@ -267,7 +267,7 @@ export default function Predictions() {
               <div key={i} className="flex items-center justify-between p-4 bg-background rounded-2xl border border-border shadow-sm">
                 <span className="font-bold">{p.targetYear}</span>
                 <div className="text-right">
-                  <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
+                  <div className="numeric font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
                   <div className={`text-[10px] font-semibold ${variationTone(p.growthRate, 1) === 'up' ? 'text-emerald-600' : variationTone(p.growthRate, 1) === 'down' ? 'text-rose-600' : 'text-muted-foreground'}`}>{variationArrow(p.growthRate, 1)} {formatPercentPtBr(p.growthRate, 1, { signed: true })} | faixa {formatNumberPtBr(p.lowerBound, 0)} a {formatNumberPtBr(p.upperBound, 0)} mil t</div>
                 </div>
               </div>

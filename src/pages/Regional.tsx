@@ -157,7 +157,7 @@ export default function Regional() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-end">
                     <span className="text-xs text-muted-foreground">Produtividade ponderada em {effectiveYear}</span>
-                    <span className="font-mono font-bold">{formatNumberPtBr(item.avgProductivity, 0)} <small className="font-sans text-[10px]">kg/ha</small></span>
+                    <span className="numeric font-bold">{formatNumberPtBr(item.avgProductivity, 0)} <small className="font-sans text-[10px]">kg/ha</small></span>
                   </div>
                   <div className="w-full bg-muted rounded-full h-1.5">
                     <div
@@ -240,11 +240,11 @@ export default function Regional() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="p-3 bg-background rounded-lg border border-border/50">
                         <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Eficiência Relativa</p>
-                        <p className="text-lg font-mono font-bold">{formatNumberPtBr(activeStateData.efficiencyIndex, 2)}x</p>
+                        <p className="numeric text-lg font-bold">{formatNumberPtBr(activeStateData.efficiencyIndex, 2)}x</p>
                       </div>
                       <div className="p-3 bg-background rounded-lg border border-border/50">
                         <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Anomalias</p>
-                        <p className="text-lg font-mono font-bold">{activeStateData.anomaliesDetected}</p>
+                        <p className="numeric text-lg font-bold">{activeStateData.anomaliesDetected}</p>
                       </div>
                     </div>
 

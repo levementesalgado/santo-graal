@@ -145,9 +145,9 @@ function Legend({ items }: { items: LegendItem[] }) {
             }}
           />
           <span className="font-semibold text-foreground">{item.label}</span>
-          {item.detail && <span className="font-mono text-muted-foreground">{item.detail}</span>}
+          {item.detail && <span className="numeric text-muted-foreground">{item.detail}</span>}
           {item.variation !== undefined && Number.isFinite(item.variation) && (
-            <span className="font-mono font-semibold" style={{ color: toneColor(item.variation) }}>
+            <span className="numeric font-semibold" style={{ color: toneColor(item.variation) }}>
               {variationText(item.variation)}
             </span>
           )}
@@ -235,12 +235,12 @@ function YAxis({
         </g>
       ))}
       <text
-        x={14}
+        x={16}
         y={midY}
         text-anchor="middle"
         font-size="11"
         fill="var(--muted-foreground)"
-        transform={`rotate(-90 14 ${midY})`}
+        transform={`rotate(-90 16 ${midY})`}
       >
         {title}
       </text>
@@ -248,7 +248,7 @@ function YAxis({
   )
 }
 
-/** Rótulos do eixo X (anos) + título do eixo X. */
+/** Rótulos do eixo X (anos) + título do eixo X, sem sobreposição nas bordas. */
 function XYearAxis({
   years,
   x,
@@ -260,14 +260,18 @@ function XYearAxis({
   baseY: number
   title?: string
 }) {
+  const visible = years.filter((year, index) => {
+    if (index === 0 || index === years.length - 1) return true
+    return x(year) - x(years[index - 1]) >= 52 && x(years[index + 1]) - x(year) >= 52
+  })
   return (
     <g>
-      {years.map((year) => (
+      {visible.map((year, index) => (
         <text
           key={year}
           x={x(year)}
           y={baseY + 16}
-          text-anchor="middle"
+          text-anchor={index === 0 ? 'start' : index === visible.length - 1 ? 'end' : 'middle'}
           font-size="11"
           fill="var(--muted-foreground)"
         >
@@ -295,9 +299,10 @@ interface TimeSeriesChartProps {
   data: ConabRecord[]
   selectedState?: string
   selectedYear?: number
+  metric?: 'production' | 'productivity'
 }
 
-export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ data, selectedState, selectedYear, metric = 'production' }: TimeSeriesChartProps) {
   const model = useMemo(() => {
     const ref = referenceYear(data)
     const scoped = selectedYear
@@ -314,7 +319,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
         const points = aggregated
           .filter((d) => d.state === state)
           .sort((a, b) => a.year - b.year)
-          .map((d) => ({ year: d.year, value: d.production }))
+          .map((d) => ({ year: d.year, value: metric === 'productivity' ? d.productivity : d.production }))
         return { state, color: SERIES_COLORS[index % SERIES_COLORS.length], points }
       })
       .filter((s) => s.points.length > 0)
@@ -322,19 +327,23 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
       (a, b) => a - b,
     )
     return { series, years }
-  }, [data, selectedState, selectedYear])
+  }, [data, selectedState, selectedYear, metric])
 
-  const title = 'Evolução da Produção'
-  const subtitle = selectedYear
-    ? `Produção em ${selectedYear}, culturas somadas (mil toneladas)`
-    : 'Culturas somadas por UF (mil toneladas)'
+  const isProductivity = metric === 'productivity'
+  const unit = isProductivity ? 'kg/ha' : 'mil t'
+  const title = isProductivity ? 'Evolução da Produtividade' : 'Evolução da Produção'
+  const subtitle = isProductivity
+    ? 'Produtividade ponderada pela área (kg/ha)'
+    : selectedYear
+      ? `Produção em ${selectedYear}, culturas somadas (mil toneladas)`
+      : 'Culturas somadas por UF (mil toneladas)'
 
   if (model.series.length === 0 || model.years.length === 0) {
     return (
       <EmptyState
         title={title}
         subtitle={subtitle}
-        message="Sem dados de produção para o recorte selecionado."
+        message={isProductivity ? 'Sem dados de produtividade para o recorte selecionado.' : 'Sem dados de produção para o recorte selecionado.'}
       />
     )
   }
@@ -364,7 +373,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
     return {
       color: s.color,
       label: s.state,
-      detail: `${formatNumberPtBr(last.value)} mil t em ${last.year}`,
+      detail: `${formatNumberPtBr(last.value)} ${unit} em ${last.year}`,
       variation:
         s.points.length > 1 && first.value > 0
           ? ((last.value - first.value) / first.value) * 100
@@ -377,12 +386,12 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
     .sort((a, b) => b.value - a.value)[0]
   const ariaLabel =
     years.length === 1
-      ? `Produção em ${firstYear} por UF, em mil toneladas: ${series
+      ? `${isProductivity ? 'Produtividade' : 'Produção'} em ${firstYear} por UF, em ${unit}: ${series
           .map((s) => `${s.state} ${formatNumberPtBr(s.points[0].value)}`)
           .join(', ')}.`
-      : `Evolução da produção em mil toneladas de ${firstYear} a ${lastYear}, UFs ${series
+      : `Evolução da ${isProductivity ? 'produtividade' : 'produção'} em ${unit} de ${firstYear} a ${lastYear}, UFs ${series
           .map((s) => s.state)
-          .join(', ')}. Maior valor: ${peak.state} em ${peak.year}, ${formatNumberPtBr(peak.value)} mil toneladas.`
+          .join(', ')}. Maior valor: ${peak.state} em ${peak.year}, ${formatNumberPtBr(peak.value)} ${unit}.`
 
   return (
     <ChartShell title={title} subtitle={subtitle} legend={legend} minHeightClass="min-h-[190px]">
@@ -399,7 +408,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
           y={y}
           left={left}
           right={right}
-          title="Produção (mil t)"
+          title={isProductivity ? 'Produtividade (kg/ha)' : 'Produção (mil t)'}
         />
         {years.length === 1 ? (
           <g>
@@ -419,7 +428,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
                     fill={s.color}
                     fill-opacity="0.85"
                   >
-                    <title>{`${s.state} em ${firstYear}: ${formatNumberPtBr(value)} mil t`}</title>
+                    <title>{`${s.state} em ${firstYear}: ${formatNumberPtBr(value)} ${unit}`}</title>
                   </rect>
                   <text
                     x={barX + barWidth / 2}
@@ -494,7 +503,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
                       stroke={s.color}
                       stroke-width="2"
                     >
-                      <title>{`${s.state} em ${point.year}: ${formatNumberPtBr(point.value)} mil t`}</title>
+                      <title>{`${s.state} em ${point.year}: ${formatNumberPtBr(point.value)} ${unit}`}</title>
                     </circle>
                   ))}
                   <text
@@ -589,7 +598,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
         </div>
       </header>
       <div className="overflow-x-auto px-3 pb-4">
-        <table className="border-separate [border-spacing:2px]">
+        <table className="border-separate [border-spacing:3px]">
           <caption className="sr-only">
             Produtividade em quilogramas por hectare por UF e ano, do ano mais recente ao mais
             antigo.
@@ -598,7 +607,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-10 bg-card px-1 text-left text-[11px] font-bold text-foreground"
+                className="sticky left-0 z-10 bg-card px-2 text-left text-xs font-bold text-foreground"
               >
                 UF
               </th>
@@ -606,7 +615,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
                 <th
                   key={year}
                   scope="col"
-                  className={`min-w-[54px] px-1 text-center font-mono text-[11px] ${
+                  className={`min-w-16 px-1.5 text-center numeric text-xs ${
                     year === ref ? 'font-bold text-primary' : 'font-normal text-muted-foreground'
                   }`}
                   title={year === ref ? `${year} (ano de referência)` : String(year)}
@@ -621,7 +630,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
               <tr key={state}>
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 bg-card px-1 text-left text-xs font-bold text-foreground"
+                  className="sticky left-0 z-10 bg-card px-2 text-left text-sm font-bold text-foreground"
                 >
                   {state}
                 </th>
@@ -630,7 +639,7 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
                   return (
                     <td
                       key={year}
-                      className="h-6 min-w-[54px] rounded px-1 text-center font-mono text-[10px] font-medium"
+                      className="h-8 min-w-16 rounded px-1.5 text-center numeric text-[11px] font-semibold"
                       style={cellStyle(value)}
                       title={
                         value && value > 0
@@ -863,7 +872,7 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
 
   const maxArea = Math.max(...points.map((p) => p.area))
   const maxProduction = Math.max(...points.map((p) => p.production))
-  const xScale = niceTicks(maxArea, 5)
+  const xScale = niceTicks(maxArea, 4)
   const yScale = rangeTicks(
     Math.min(...points.map((p) => p.productivity)),
     Math.max(...points.map((p) => p.productivity)),
@@ -915,28 +924,39 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
           right={right}
           title="Produtividade (kg/ha)"
         />
-        {xScale.ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={x(tick)}
-              x2={x(tick)}
-              y1={plotTop}
-              y2={baseY}
-              stroke="var(--border)"
-              stroke-width="1"
-              stroke-dasharray={tick === 0 ? undefined : '3 3'}
-            />
-            <text
-              x={x(tick)}
-              y={baseY + 16}
-              text-anchor="middle"
-              font-size="11"
-              fill="var(--muted-foreground)"
-            >
-              {formatX(tick)}
-            </text>
-          </g>
-        ))}
+        {xScale.ticks.map((tick, index) => {
+          const previous = xScale.ticks[index - 1]
+          const next = xScale.ticks[index + 1]
+          const labelVisible =
+            index === 0 ||
+            index === xScale.ticks.length - 1 ||
+            ((previous === undefined || x(tick) - x(previous) >= 76) &&
+              (next === undefined || x(next) - x(tick) >= 76))
+          return (
+            <g key={tick}>
+              <line
+                x1={x(tick)}
+                x2={x(tick)}
+                y1={plotTop}
+                y2={baseY}
+                stroke="var(--border)"
+                stroke-width="1"
+                stroke-dasharray={tick === 0 ? undefined : '3 3'}
+              />
+              {labelVisible && (
+                <text
+                  x={x(tick)}
+                  y={baseY + 16}
+                  text-anchor={index === 0 ? 'start' : index === xScale.ticks.length - 1 ? 'end' : 'middle'}
+                  font-size="11"
+                  fill="var(--muted-foreground)"
+                >
+                  {formatX(tick)}
+                </text>
+              )}
+            </g>
+          )
+        })}
         <text
           x={(left + right) / 2}
           y={baseY + 36}
@@ -1048,8 +1068,8 @@ export function PredictionChart({
   const width = 680
   const height = 340
   const left = labelMargin(ticks.map(formatTick), 26)
-  const right = width - 20
-  const plotTop = 22
+  const right = width - 76
+  const plotTop = 40
   const baseY = height - 44
   const x = (year: number) =>
     lastYear === firstYear
@@ -1163,9 +1183,9 @@ export function PredictionChart({
             </circle>
           ))}
           <text
-            x={x(lastReal.year)}
+            x={x(lastReal.year) - (predictions.length > 0 ? 8 : 0)}
             y={y(lastReal.production) - 10}
-            text-anchor="middle"
+            text-anchor={predictions.length > 0 ? 'end' : 'middle'}
             font-size="11"
             font-weight="700"
             fill="var(--foreground)"
@@ -1179,8 +1199,8 @@ export function PredictionChart({
               previousValue > 0
                 ? ((prediction.predictedValue - previousValue) / previousValue) * 100
                 : 0
-            const anchor =
-              index === predictions.length - 1 && predictions.length > 1 ? 'end' : 'middle'
+            const showLabel = index === 0 || index === predictions.length - 1
+            const anchor = index === predictions.length - 1 && predictions.length > 1 ? 'end' : 'start'
             return (
               <g key={prediction.targetYear}>
                 <circle
@@ -1197,18 +1217,20 @@ export function PredictionChart({
                       `${variationText(variation)} contra o ano anterior)`}
                   </title>
                 </circle>
-                <text
-                  x={x(prediction.targetYear)}
-                  y={y(prediction.predictedValue) - 10}
-                  text-anchor={anchor}
-                  font-size="11"
-                  fill="var(--foreground)"
-                >
-                  <tspan font-weight="700">{formatNumberPtBr(prediction.predictedValue)}</tspan>
-                  <tspan dx="5" font-weight="700" fill={toneColor(variation)}>
-                    {variationText(variation)}
-                  </tspan>
-                </text>
+                {showLabel && (
+                  <text
+                    x={x(prediction.targetYear) + (anchor === 'end' ? 6 : 8)}
+                    y={y(prediction.predictedValue) - (index === 0 ? 14 : 30)}
+                    text-anchor={anchor}
+                    font-size="11"
+                    fill="var(--foreground)"
+                  >
+                    <tspan font-weight="700">{formatNumberPtBr(prediction.predictedValue)}</tspan>
+                    <tspan dx="5" font-weight="700" fill={toneColor(variation)}>
+                      {variationText(variation)}
+                    </tspan>
+                  </text>
+                )}
               </g>
             )
           })}

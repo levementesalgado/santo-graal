@@ -51,8 +51,8 @@ const Dashboard = () => {
   const availableCrops = useMemo(() => [...new Set(allData.map(d => d.crop))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [allData]);
 
   return (
-    <div className="min-h-screen bg-background p-6 lg:p-10 space-y-8">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+    <div className="min-h-screen bg-background p-4 space-y-5 lg:p-8">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="space-y-1">
           <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-3">
             <Activity className="text-primary h-8 w-8" /> Painel de Monitoramento CONAB
@@ -83,7 +83,7 @@ const Dashboard = () => {
             <FilterPanel availableYears={availableYears} availableStates={availableStates} availableProducts={snapshot?.products ?? []} availableCrops={availableCrops} onFilterChange={setFilters} />
           </section>
 
-          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricsCard metric={`Produção em ${periodLabel}`} value={stats.production} unit="mil toneladas" subtitle={`${stats.recordCount} registros, ${stats.cropCount} cultura(s), ${stats.stateCount} UF(s)`} />
             <MetricsCard metric="Produtividade Ponderada" value={stats.productivity} unit="kg/ha" subtitle="Produção dividida pela área do recorte" />
             <MetricsCard metric={`Área em ${periodLabel}`} value={stats.area} unit="mil ha" subtitle="Soma das áreas informadas no recorte" />

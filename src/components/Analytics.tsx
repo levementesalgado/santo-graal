@@ -9,6 +9,7 @@ import type { ConabRecord } from '@/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { formatNumberPtBr } from '@/lib/format';
 
 type Trend = 'up' | 'down' | 'stable' | null | undefined;
 
@@ -22,7 +23,7 @@ interface MetricsCardProps {
 }
 
 export function MetricsCard({ metric, value, trend, recommendation, unit = '', subtitle }: MetricsCardProps) {
-  const formattedValue = new Intl.NumberFormat('pt-BR').format(value);
+  const formattedValue = formatNumberPtBr(value, Math.abs(value) >= 1000 ? 0 : 2);
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -4 }} transition={{ duration: 0.3 }}>
       <Card className="overflow-hidden border-border/50 bg-card/50 backdrop-blur-sm shadow-sm hover:shadow-md transition-all">
@@ -32,7 +33,7 @@ export function MetricsCard({ metric, value, trend, recommendation, unit = '', s
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-1">
-            <div className="break-words text-2xl font-bold tracking-tighter text-foreground font-mono xl:text-3xl">
+            <div className="numeric break-words text-2xl font-bold tracking-tight text-foreground xl:text-3xl">
               {formattedValue}
               <span className="ml-1 block text-sm font-normal text-muted-foreground sm:inline sm:text-base">{unit}</span>
             </div>
@@ -86,7 +87,7 @@ export function AnomalyAlert({ data }: AnomalyAlertProps) {
         <h4 className="text-sm font-bold text-destructive uppercase tracking-wide">Anomalia Detectada</h4>
         <p className="text-sm text-foreground/80">
           A série de <span className="font-bold">{data.state} em {data.year}</span> ficou fora do intervalo interquartil dos resíduos da tendência anual.
-          Produção agregada de <span className="font-mono">{data.production.toLocaleString('pt-BR')} mil toneladas</span> no recorte exibido.
+          Produção agregada de <span className="numeric">{formatNumberPtBr(data.production)} mil toneladas</span> no recorte exibido.
         </p>
         <div className="mt-2 flex gap-2">
           <Badge variant="outline" className="text-[10px] bg-white/50 border-destructive/20">Verificar Metodologia</Badge>
