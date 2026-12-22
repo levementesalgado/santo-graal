@@ -57,7 +57,7 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
     <div className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl px-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:bg-muted">
           <Filter className="h-4 w-4 shrink-0 text-primary" />
           <span className="text-sm font-semibold">Filtros</span>
           <span className="truncate text-xs text-muted-foreground">
@@ -66,13 +66,13 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
           <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
         </button>
         {resultCount !== undefined && <span className="numeric text-xs text-muted-foreground">{`${resultCount.toLocaleString('pt-BR')} registros no recorte${resultNote ? ` (${resultNote})` : ''}`}</span>}
-        <Button variant="ghost" size="sm" onClick={resetFilters} className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground">
+        <Button variant="outline" size="sm" onClick={resetFilters} className="px-3.5 text-xs text-muted-foreground hover:text-foreground">
           Resetar
         </Button>
       </div>
 
       {activeCount > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-border px-4 py-2" aria-label="Filtros ativos">
+        <div className="flex flex-wrap gap-2 border-t border-border px-4 py-3" aria-label="Filtros ativos">
           {(filters.categories ?? []).map(value => <FilterChip key={`cat-${value}`} label={value} onRemove={() => handleUpdate({ categories: (filters.categories ?? []).filter(item => item !== value) })} />)}
           {filters.crops.map(value => <FilterChip key={`crop-${value}`} label={value} onRemove={() => handleUpdate({ crops: filters.crops.filter(item => item !== value) })} />)}
           {filters.years.map(value => <FilterChip key={`year-${value}`} label={String(value)} onRemove={() => handleUpdate({ years: filters.years.filter(item => item !== value) })} />)}
@@ -85,7 +85,7 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
         <div className="grid gap-4 border-t border-border bg-muted/10 p-4 md:grid-cols-2 xl:grid-cols-12">
           <section className="min-w-0 xl:col-span-4">
             <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><Sprout className="h-4 w-4 text-accent" />Produto</h3>
-            <input value={cropSearch} onInput={e => setCropSearch((e.target as HTMLInputElement).value)} placeholder="Buscar produto" className="mb-2 h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
+            <input value={cropSearch} onInput={e => setCropSearch((e.target as HTMLInputElement).value)} placeholder="Buscar produto" className="mb-2 h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm font-medium shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/70 sm:h-10" />
             <CheckboxSelector options={availableCrops.filter(crop => crop.toLocaleLowerCase('pt-BR').includes(cropSearch.toLocaleLowerCase('pt-BR')))} selected={filters.crops} onChange={(crops) => handleUpdate({ crops })} />
             <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">Sem seleção, todos os produtos entram. Formas derivadas do algodão só entram nos totais quando selecionadas sem a pluma.</p>
           </section>
@@ -113,8 +113,8 @@ export function FilterPanel({ onFilterChange, availableYears, availableStates, a
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <button type="button" onClick={onRemove} className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-[11px] font-medium text-foreground hover:bg-primary/20" aria-label={`Remover filtro ${label}`}>
-      {label}<X className="h-3 w-3" />
+    <button type="button" onClick={onRemove} className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-foreground transition-[background-color,border-color,transform] hover:border-primary/60 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]" aria-label={`Remover filtro ${label}`}>
+      {label}<X className="h-3.5 w-3.5 shrink-0" />
     </button>
   );
 }
@@ -132,8 +132,8 @@ export function YearSelector({ years, selected, onChange }: YearSelectorProps) {
         <button key={year} onClick={() => {
           const next = selected.includes(year) ? selected.filter(y => y !== year) : [...selected, year];
           onChange(next);
-        }} className={cn("px-2 py-1.5 rounded-md text-[11px] font-mono transition-all duration-200 border",
-          selected.includes(year) ? "bg-accent text-accent-foreground border-accent" : "bg-background hover:bg-muted border-border text-muted-foreground")}>
+        }} className={cn("min-h-10 cursor-pointer rounded-lg px-2 py-2 text-xs font-mono font-semibold transition-[background-color,border-color,color,transform] duration-150 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:min-h-9",
+          selected.includes(year) ? "bg-accent text-accent-foreground border-accent shadow-sm" : "bg-background/70 hover:border-primary/50 hover:bg-muted hover:text-foreground border-border text-muted-foreground")}>
           {year}
         </button>
       ))}
@@ -160,7 +160,7 @@ export function StateSelector({ states, selected, onChange }: StateSelectorProps
       <ScrollArea className="h-40 pr-2">
         <div className="space-y-1">
           {states.map(state => (
-            <div key={state} className="flex items-center space-x-2 p-1.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer"
+            <div key={state} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted/60 active:bg-muted sm:min-h-9"
               onClick={() => onChange(selected.includes(state) ? selected.filter(s => s !== state) : [...selected, state])}>
               <Checkbox id={`state-${state}`} checked={selected.includes(state)} onCheckedChange={() => {}}
                 className="rounded-sm border-primary/50 data-[state=checked]:bg-primary" />
@@ -186,7 +186,7 @@ export function RangeFilter({ value, onChange }: RangeFilterProps) {
         <span className="text-[11px] font-mono font-bold text-primary">{value.toLocaleString('pt-BR')} kg/ha</span>
       </div>
       <Slider value={[value]} max={100000} step={1000} onValueChange={(v) => onChange(v[0])}
-        className="[&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:h-4 [&_[role=slider]]:w-4" />
+        className="min-h-11 w-full cursor-pointer accent-primary [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:h-6 [&_[role=slider]]:w-6 sm:min-h-8" />
       <div className="flex justify-between text-[9px] text-muted-foreground font-mono"><span>0</span><span>50 mil</span><span>100 mil</span></div>
     </div>
   );
@@ -204,7 +204,7 @@ export function CheckboxSelector({ options, selected, onChange }: CheckboxSelect
     <ScrollArea className="h-40 pr-2">
       <div className="space-y-1">
         {options.map(option => (
-          <div key={option} className="flex items-center space-x-2 p-1.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer"
+          <div key={option} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted/60 active:bg-muted sm:min-h-9"
             onClick={() => onChange(selected.includes(option) ? selected.filter(item => item !== option) : [...selected, option])}>
             <Checkbox id={`filter-${option}`} checked={selected.includes(option)} onCheckedChange={() => {}}
               className="rounded-sm border-primary/50 data-[state=checked]:bg-primary" />
