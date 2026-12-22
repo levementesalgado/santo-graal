@@ -89,7 +89,7 @@ export function TimeSeriesChart({ data, selectedState, selectedYear }: TimeSerie
       <CardHeader className="pb-2">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
           Evolução da Produção
-          <span className="text-xs font-normal text-muted-foreground">(mil sacas)</span>
+          <span className="text-xs font-normal text-muted-foreground">(mil toneladas)</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="h-[300px] w-full pt-4">
@@ -156,12 +156,12 @@ export function EfficiencyHeatmap({ data }: EfficiencyHeatmapProps) {
   };
 
   return (
-    <Card className="w-full bg-card/50 border-border/50 overflow-hidden">
+    <Card className="w-full min-w-0 max-w-full bg-card/50 border-border/50 overflow-hidden">
       <CardHeader>
         <CardTitle className="text-lg">Matriz de Eficiência (kg/ha)</CardTitle>
         <CardDescription>Performance produtiva por UF e Período</CardDescription>
       </CardHeader>
-      <CardContent className="overflow-x-auto pb-6">
+      <CardContent className="max-w-full overflow-x-auto pb-6">
         <div className="min-w-[600px]">
           <div className="flex mb-2">
             <div className="w-24" />
@@ -257,7 +257,7 @@ export function ProductivityScatter({ data }: ProductivityScatterProps) {
       name: d.state,
       region: d.region
     }));
-  }, [data]);
+  }, [data, scatterYear]);
 
   return (
     <Card className="w-full h-full bg-card/50 border-border/50">

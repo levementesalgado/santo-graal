@@ -172,7 +172,7 @@ interface MetricSelectorProps {
 
 export function MetricSelector({ current, onChange }: MetricSelectorProps) {
   const metrics = [
-    { id: 'production',   label: 'Produção Total', desc: 'Mil sacas de 60kg' },
+    { id: 'production',   label: 'Produção Total', desc: 'Mil toneladas' },
     { id: 'productivity', label: 'Produtividade',  desc: 'kg por hectare'    },
     { id: 'area',         label: 'Área Plantada',  desc: 'Mil hectares'      },
   ];

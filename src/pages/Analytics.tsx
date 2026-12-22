@@ -57,7 +57,7 @@ const Analytics = () => {
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <MetricsCard metric="Produção Estimada" value={totalNationalProduction} unit="mil sacas" trend={seasonalAnalysis.trendDirection === 'Crescente' ? 'up' : 'down'} subtitle={`Volume total nacional em ${latestYear}`} />
+        <MetricsCard metric="Produção Estimada" value={totalNationalProduction} unit="mil toneladas" trend={seasonalAnalysis.trendDirection === 'Crescente' ? 'up' : 'down'} subtitle={`Volume total nacional em ${latestYear}`} />
         <MetricsCard metric="Produtividade Média" value={avgNationalProductivity} unit="kg/ha" trend="stable" subtitle="Benchmark de eficiência nacional" />
         <MetricsCard metric="Volatilidade Ciclo" value={seasonalAnalysis.volatility} unit="%" trend={seasonalAnalysis.isCyclic ? 'up' : 'down'} subtitle="Índice de variação interanual" />
         <MetricsCard metric="Score de Confiança" value={avgConfidence} unit="%" trend="up" subtitle="Acurácia do modelo preditivo" />
@@ -70,7 +70,7 @@ const Analytics = () => {
               <div className="flex items-center gap-3"><Target className="w-5 h-5 text-primary" /><h2 className="text-xl font-bold">Matriz de Correlação Produtiva</h2></div>
               <div className="flex gap-2">
                 <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">D3.JS_ENGINE</span>
-                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">SUPABASE_LIVE</span>
+                <span className="px-2 py-1 rounded bg-muted text-[10px] font-mono">SQLITE_SNAPSHOT</span>
               </div>
             </div>
             <div className="p-8 aspect-video min-h-[400px]"><ProductivityScatter data={allData} /></div>
@@ -128,7 +128,7 @@ const Analytics = () => {
                 {predictions.map((p: Prediction, i: number) => (
                   <div key={i} className="flex items-center justify-between p-3 bg-card rounded-xl border border-border">
                     <span className="font-bold text-sm">{p.targetYear}</span>
-                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} sacas</div><div className="text-[10px] text-primary">Confiança: {(p.confidenceScore * 100).toFixed(0)}%</div></div>
+                    <div className="text-right"><div className="text-sm font-mono">{p.predictedValue.toLocaleString('pt-BR')} mil t</div><div className="text-[10px] text-primary">Confiança: {(p.confidenceScore * 100).toFixed(0)}%</div></div>
                   </div>
                 ))}
               </div>
@@ -147,7 +147,7 @@ const Analytics = () => {
           <span className="w-2 h-2 rounded-full bg-accent animate-pulse delay-75" />
           <span className="w-2 h-2 rounded-full bg-secondary animate-pulse delay-150" />
         </div>
-        <p className="text-xs text-muted-foreground font-mono">&copy; {latestYear} AGRO-PRECISION FLUID | DATA SOURCE: CONAB via Supabase</p>
+        <p className="text-xs text-muted-foreground font-mono">&copy; {latestYear} AGRO-PRECISION FLUID | DATA SOURCE: CONAB via SQLite</p>
       </footer>
     </div>
   );

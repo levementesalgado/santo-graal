@@ -41,10 +41,6 @@ function polynomialRegression(x: number[], y: number[], degree: number = 2): {
     Array.from({ length: m }, (_, j) => x[i] ** j)
   )
 
-  const Xt = X[0].map((_, i) => X.map(row => row[i]))
-  const XtX = Xt.map(row => X[0].map((_, j) => row.reduce((s, _, k) => s + Xt[row.length > 0 ? k : 0][j] * row[k], 0)))
-
-  // Actually compute properly
   const XtX_mat: number[][] = Array.from({ length: m }, (_, i) =>
     Array.from({ length: m }, (_, j) =>
       X.reduce((s, row) => s + row[i] * row[j], 0)

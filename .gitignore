@@ -22,3 +22,6 @@ __pycache__/
 *.exe
 *.AppImage
 dist/
+
+!data/conab.sqlite
+!public/data/conab.sqlite

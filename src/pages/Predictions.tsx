@@ -139,7 +139,7 @@ export default function Predictions() {
           <MetricsCard
             metric={`Produção Estimada ${latestYear + 1}`}
             value={firstPrediction?.predictedValue || 0}
-            unit="mil sacas"
+            unit="mil toneladas"
             trend={firstPrediction?.growthRate > 0 ? 'up' : 'down'}
             subtitle={`Crescimento de ${firstPrediction?.growthRate.toFixed(2) ?? '0'}%`}
           />
@@ -274,7 +274,7 @@ export default function Predictions() {
               <div key={i} className="flex items-center justify-between p-4 bg-background rounded-2xl border border-border shadow-sm">
                 <span className="font-bold">{p.targetYear}</span>
                 <div className="text-right">
-                  <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} sacas</div>
+                  <div className="font-mono font-bold">{p.predictedValue.toLocaleString('pt-BR')} mil t</div>
                   <div className="text-[10px] text-primary">↑ {p.growthRate.toFixed(1)}% | {(p.confidenceScore * 100).toFixed(0)}% conf.</div>
                 </div>
               </div>
@@ -286,7 +286,7 @@ export default function Predictions() {
       <footer className="pt-10 border-t border-border flex flex-col md:flex-row justify-between items-center gap-4 text-muted-foreground text-xs">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4" />
-          <span>Dados em tempo real via Supabase — CONAB Open Data</span>
+          <span>Snapshot SQLite atualizado em GitHub Actions — CONAB Open Data</span>
         </div>
         <p>© {latestYear} CONAB Precision Analysis</p>
       </footer>
